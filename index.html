@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>38-0 足球完美赛季大挑战</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root{
+    --bg:#0c1322; --panel:#141d33; --panel2:#1b2742; --line:#2a3a5e;
+    --txt:#e8eefc; --dim:#8ea0c4; --acc:#27c08a; --acc2:#3b82f6;
+    --warn:#f0a93b; --bad:#e25555; --gold:#f4d35e;
+  }
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%,#16223d,var(--bg));
+    color:var(--txt); font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    min-height:100vh; padding:18px; line-height:1.5;
+  }
+  .wrap{max-width:960px; margin:0 auto;}
+  header{text-align:center; margin-bottom:14px;}
+  h1{font-size:26px; letter-spacing:1px;}
+  h1 .num{color:var(--gold);}
+  .sub{color:var(--dim); font-size:13px; margin-top:4px;}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+  @media(max-width:760px){ .grid{grid-template-columns:1fr;} }
+  @media(max-width:480px){
+    body{padding:10px;}
+    h1{font-size:20px;}
+    .sub{font-size:11px;}
+    .card{padding:10px; border-radius:12px;}
+    .slot{width:auto; flex:1 1 0; min-width:0;}      /* 弹性宽度，行内永远放得下 */
+    .dot{width:38px; height:38px; font-size:10px;}
+    .slot .nm{font-size:9px;}
+    .slot .pos{font-size:8px;}
+    .reel{font-size:16px; min-width:0; max-width:100%;}
+    .roster{max-height:46vh;}
+    .pbtn{font-size:12px; padding:9px 8px;}           /* 触控目标够大 */
+    .pbtn .pn small{display:block; margin-top:1px;}
+    .fbtn{padding:6px 11px; font-size:13px;}
+    .controls .b{flex:1; padding:11px 6px;}
+    .modal{padding:18px;}
+    .record{font-size:44px;}
+  }
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px;}
+  .card h2{font-size:15px; margin-bottom:10px; color:var(--dim); font-weight:600;}
+
+  /* pitch */
+  .pitch{
+    background:
+      linear-gradient(0deg,rgba(255,255,255,.06) 1px,transparent 1px) 0 0/100% 25% ,
+      linear-gradient(135deg,#16623a,#0f4f2e);
+    border:2px solid #2c8a5b; border-radius:12px; padding:14px 8px; position:relative;
+    aspect-ratio:3/4; display:flex; flex-direction:column; justify-content:space-between;
+  }
+  .pitch::before{content:""; position:absolute; left:8%; right:8%; top:50%; height:1px; background:rgba(255,255,255,.25);}
+  .pitch::after{content:""; position:absolute; left:50%; top:50%; width:90px; height:90px; transform:translate(-50%,-50%); border:1px solid rgba(255,255,255,.25); border-radius:50%;}
+  .row{display:flex; justify-content:space-around; z-index:1;}
+  .slot{ width:64px; text-align:center; }
+  .dot{
+    width:46px; height:46px; margin:0 auto; border-radius:50%;
+    background:rgba(255,255,255,.12); border:2px dashed rgba(255,255,255,.35);
+    display:flex; align-items:center; justify-content:center; font-size:11px; color:#cfe6da; transition:.2s;
+  }
+  .slot.filled .dot{background:var(--acc); border:2px solid #fff; color:#04140d; font-weight:700;}
+  .slot .nm{font-size:10px; margin-top:3px; color:#eafff5; height:13px; overflow:hidden; white-space:nowrap;}
+  .slot .pos{font-size:9px; color:#bfe9d3;}
+
+  /* slot machine */
+  .machine{text-align:center; margin-bottom:10px;}
+  .reel{
+    display:inline-flex; gap:8px; background:var(--panel2); border:1px solid var(--line);
+    border-radius:10px; padding:10px 16px; font-size:18px; font-weight:700; min-width:240px; justify-content:center;
+  }
+  .reel .club{color:var(--gold);}
+  .reel .era{color:var(--acc2);}
+  .spinning{animation:flick .12s infinite;}
+  @keyframes flick{50%{opacity:.4;}}
+
+  .roster{display:flex; flex-direction:column; gap:7px; max-height:300px; overflow:auto; margin-top:6px;}
+  .pbtn{
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    background:var(--panel2); border:1px solid var(--line); color:var(--txt);
+    border-radius:9px; padding:8px 10px; cursor:pointer; transition:.12s; font-size:13px;
+  }
+  .pbtn:hover:not(:disabled){border-color:var(--acc); transform:translateX(3px);}
+  .pbtn:disabled{opacity:.32; cursor:not-allowed;}
+  .pbtn .pp{font-size:10px; font-weight:700; padding:2px 7px; border-radius:6px; background:#0b1426; color:var(--dim); min-width:34px; text-align:center;}
+  .pp.GK{color:#f0a93b;} .pp.DEF{color:#3b82f6;} .pp.MID{color:#27c08a;} .pp.FWD{color:#e25555;}
+  .pbtn .pn{flex:1; font-weight:600;}
+  .pbtn .ps{font-size:11px; color:var(--dim); font-family:monospace;}
+  .pbtn .pn small{font-weight:400; color:var(--dim); font-size:10px;}
+  .pbtn.choose,.pbtn.cancel{justify-content:center;}
+  .chooser{font-size:13px; color:var(--txt); padding:4px 2px 2px;}
+  .slot.hl .dot{border:2px solid var(--gold); box-shadow:0 0 9px var(--gold); color:#fff;}
+
+  .controls{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  button.b{ background:var(--acc2); color:#fff; border:none; border-radius:9px; padding:9px 14px; font-size:13px; font-weight:600; cursor:pointer; transition:.12s; }
+  button.b:hover:not(:disabled){filter:brightness(1.12);}
+  button.b:disabled{opacity:.35; cursor:not-allowed;}
+  button.b.ghost{background:transparent; border:1px solid var(--line); color:var(--dim);}
+  button.b.warn{background:var(--warn); color:#1b1300;}
+
+  .opts{display:flex; gap:14px; justify-content:center; margin:10px 0; flex-wrap:wrap; font-size:13px; color:var(--dim);}
+  .opts label{cursor:pointer; user-select:none;}
+  .fbar{display:flex; gap:6px; justify-content:center; margin-bottom:6px; flex-wrap:wrap;}
+  .fbtn{background:var(--panel2); border:1px solid var(--line); color:var(--dim); border-radius:8px; padding:6px 14px; font-size:14px; cursor:pointer; font-weight:700; letter-spacing:.5px;}
+  .fbtn.on{background:var(--acc2); color:#fff; border-color:var(--acc2);}
+  .fbtn small{display:block; font-size:9px; font-weight:400; opacity:.8;}
+
+  .progress{font-size:12px; color:var(--dim); text-align:center; margin-top:6px;}
+
+  /* modal */
+  .mask{position:fixed; inset:0; background:rgba(4,8,18,.82); display:none; align-items:center; justify-content:center; padding:18px; z-index:10;}
+  .mask.on{display:flex;}
+  .modal{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:24px; max-width:460px; width:100%; text-align:center;}
+  .record{font-size:54px; font-weight:800; margin:6px 0;}
+  .record .w{color:var(--acc);} .record .l{color:var(--bad);}
+  .tier{font-size:20px; font-weight:700; margin-bottom:12px;}
+  .info{text-align:left; background:var(--panel2); border-radius:10px; padding:12px; font-size:13px; margin:10px 0; line-height:1.8;}
+  .info b{color:var(--gold);}
+  .bars{margin:12px 0;}
+  .bar{display:flex; align-items:center; gap:8px; font-size:12px; margin:5px 0;}
+  .bar .lab{width:60px; text-align:right; color:var(--dim);}
+  .bar .track{flex:1; height:10px; background:#0b1426; border-radius:6px; overflow:hidden;}
+  .bar .fill{height:100%; border-radius:6px;}
+  .footer{text-align:center; color:var(--dim); font-size:11px; margin-top:18px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="num">38-0</span> 足球完美赛季大挑战</h1>
+    <div class="sub">摇【21 世纪某年 + 球队】→ 选当年在队的球员，放进他真踢过的位置（12 个细分位置，每位只填一次）· 凑齐 11 人模拟 38 轮能否不败</div>
+  </header>
+
+  <div class="fbar" id="fbar"></div>
+  <div class="opts">
+    <label><input type="checkbox" id="blind"> 盲选模式（隐藏数据，纯靠记忆）</label>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>你的阵容（<span id="fname">4-4-2</span>）</h2>
+      <div class="pitch" id="pitch"></div>
+    </div>
+
+    <div class="card">
+      <h2>老虎机 · 第 <span id="round">1</span> / 11 轮</h2>
+      <div class="machine">
+        <div class="reel" id="reel"><span class="club">— —</span> · <span class="era">——</span></div>
+      </div>
+      <div class="roster" id="roster"></div>
+      <div class="controls">
+        <button class="b warn" id="skipClub">跳过球队 (<span id="scLeft">1</span>)</button>
+        <button class="b warn" id="skipEra">跳过年份 (<span id="seLeft">1</span>)</button>
+        <button class="b ghost" id="restart">重新开始</button>
+      </div>
+      <div class="progress" id="prog">从摇到的【某年某队】里选一名当年在队的球员，放进他的空位。</div>
+    </div>
+  </div>
+
+  <div class="footer">本地单文件网页 · 球员库为精选传奇、数据为游戏化估值，仅供娱乐。年份限定 21 世纪（2000–2026）。</div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <div style="color:var(--dim);font-size:13px;">最终战绩</div>
+    <div class="record" id="rec"></div>
+    <div class="tier" id="tier"></div>
+    <div class="bars" id="bars"></div>
+    <div class="info" id="detail"></div>
+    <button class="b" id="again" style="width:100%;padding:12px;">再来一遍 🔁</button>
+  </div>
+</div>
+
+<script>
+/* ---------- 球员可胜任位置（按名字，跨队通用；未列者按下方兜底） ---------- */
+const POS={
+  // 后卫
+  "罗伯托·卡洛斯":["LB","LM"],"卡福":["RB","RM"],"马尔蒂尼":["LB","CB"],"内斯塔":["CB"],"卡纳瓦罗":["CB"],
+  "图拉姆":["RB","CB"],"基耶利尼":["CB","LB"],"博努奇":["CB"],"亚历克斯·桑德罗":["LB","LM"],"利希施泰纳":["RB","RM"],
+  "拉莫斯":["CB","RB"],"马塞洛":["LB","LM"],"卡瓦哈尔":["RB"],"瓦拉内":["CB"],"耶罗":["CB","DM"],"萨尔加多":["RB"],
+  "费迪南德":["CB"],"维迪奇":["CB"],"加里·内维尔":["RB"],"埃弗拉":["LB","LM"],"布朗":["CB","RB"],"卡拉格":["CB","RB"],
+  "范戴克":["CB"],"阿诺德":["RB","RM"],"罗伯逊":["LB","LM"],"马蒂普":["CB"],"希皮亚":["CB"],"特里":["CB"],
+  "伊万诺维奇":["RB","CB"],"大卫·路易斯":["CB","DM"],"阿什利·科尔":["LB","LM"],"坎贝尔":["CB"],"劳伦":["RB"],
+  "科洛·图雷":["CB","RB"],"迪亚斯":["CB"],"斯通斯":["CB","RB"],"阿克":["CB","LB"],"沃克":["RB"],"普约尔":["CB","RB"],
+  "皮克":["CB"],"阿尔维斯":["RB","RM"],"阿比达尔":["LB","CB"],"萨内蒂":["RB","LB"],"马特拉齐":["CB"],"麦孔":["RB","RM"],
+  "卢西奥":["CB"],"萨穆埃尔":["CB"],"拉姆":["RB","LB","DM"],"阿拉巴":["LB","CB","DM"],"博阿滕":["CB","RB"],
+  "胡梅尔斯":["CB"],"苏博蒂奇":["CB"],"皮什切克":["RB"],"戈丁":["CB"],"卡瓦略":["CB"],"豪尔赫·科斯塔":["CB"],
+  "保罗·费雷拉":["RB","LB"],"萨利巴":["CB"],"加布里埃尔":["CB"],"莫斯克拉":["CB","RB"],"因卡皮耶":["CB","LB"],
+  "怀特":["RB","CB"],"廷伯":["RB","CB"],"卡拉菲奥里":["CB","LB"],"马尔基尼奥斯":["CB"],"哈基米":["RB","RM"],
+  "帕乔":["CB"],"努诺·门德斯":["LB","LM"],"库利巴利":["CB"],"迪洛伦佐":["RB"],"金玟哉":["CB"],
+  "赫苏斯·纳瓦斯":["RM","RB","RW"],"弗林蓬":["RB","RM"],"塔":["CB"],"格里马尔多":["LB","LM"],"特里皮尔":["RB","RM"],
+  "博特曼":["CB"],"代尔":["CB","DM"],"富克斯":["LB"],"摩根":["CB"],"阿亚拉":["CB"],"马切纳":["CB","DM"],
+  "阿尔代尔":["CB"],"坎德拉":["RB","RM"],"卡普德维拉":["LB"],"托洛伊":["CB","RB"],"乌帕梅卡诺":["CB"],
+  "克洛斯特曼":["RB","CB"],"戈森斯":["LB","LM"],"维尔特曼":["RB"],"斯奎拉奇":["CB"],"吉维特":["CB","LB"],
+  "西迪贝":["RB"],"格利克":["CB"],"门迪":["LB","LM"],"格罗索":["LB","LM"],"布林德":["LB","CB","DM"],
+  "格罗斯克罗伊茨":["LB","LM"],"毛罗·席尔瓦":["DM"],
+  // 中场
+  "齐达内":["AM","CM"],"哈维":["CM","DM","AM"],"伊涅斯塔":["AM","CM","LW"],"布斯克茨":["DM","CM"],
+  "莫德里奇":["CM","AM"],"克罗斯":["CM","DM"],"菲戈":["RW","RM","AM"],"贝克汉姆":["RM","CM"],"吉格斯":["LW","LM","AM"],
+  "斯科尔斯":["CM","AM"],"基恩":["CM","DM"],"卡里克":["CM","DM"],"朴智星":["RM","LM","CM"],"兰帕德":["CM","AM"],
+  "杰拉德":["CM","AM"],"哈维·阿隆索":["DM","CM"],"亨德森":["CM","DM"],"法比尼奥":["DM","CM"],"维纳尔杜姆":["CM"],
+  "库蒂尼奥":["AM","LW","CM"],"哈曼":["DM","CM"],"维埃拉":["CM","DM"],"皮雷":["LM","AM","LW"],"法布雷加斯":["CM","AM"],
+  "吉尔伯托·席尔瓦":["DM","CM"],"永贝里":["RM","AM"],"埃辛":["DM","CM"],"马塔":["AM","RW"],"拉米雷斯":["CM","RM"],
+  "阿扎尔":["LW","AM"],"德布劳内":["AM","CM","RM"],"罗德里":["DM","CM"],"贝尔纳多·席尔瓦":["RW","AM","CM"],
+  "大卫·席尔瓦":["AM","CM"],"京多安":["CM","AM","DM"],"福登":["AM","CM","LW"],"格拉利什":["LW","AM"],
+  "古蒂":["AM","CM"],"马克莱莱":["DM"],"卡塞米罗":["DM"],"伊斯科":["AM","CM"],"内德维德":["LM","AM","CM"],
+  "皮尔洛":["DM","CM"],"卡卡":["AM","CM"],"西多夫":["CM","AM","LM"],"加图索":["DM","CM"],"安布罗西尼":["DM","CM"],
+  "坎比亚索":["DM","CM"],"斯坦科维奇":["AM","CM","LM"],"斯内德":["AM","CM"],"施魏因施泰格":["CM","DM"],"蒂亚戈":["CM","DM"],
+  "戈雷茨卡":["CM","AM"],"基米希":["RB","DM","CM"],"哈维·马丁内斯":["DM","CB"],"本德":["DM","CM"],
+  "戴维斯":["CM","DM"],"卡莫拉内西":["RM","RW"],"马尔基西奥":["CM","DM"],"赫迪拉":["CM","DM"],"科克":["CM","DM","RM"],
+  "拉基蒂奇":["CM","AM"],"巴内加":["CM","AM","DM"],"费尔南多":["DM"],"巴拉哈":["CM","DM"],"艾马尔":["AM","CM"],
+  "皮萨罗":["AM","CM"],"佩罗塔":["RM","AM"],"德罗西":["DM","CM"],"哈姆西克":["CM","AM"],"洛博特卡":["DM","CM"],
+  "齐林斯基":["CM","AM"],"安古伊萨":["CM","DM"],"麦克托米奈":["CM","AM"],"赖斯":["DM","CM"],"厄德高":["AM","CM"],
+  "苏比门迪":["DM","CM"],"刘易斯-斯凯利":["LB","DM","CM"],"梅里诺":["CM","DM"],"津琴科":["LB","DM","CM"],
+  "维蒂尼亚":["CM","DM","AM"],"若昂·内维斯":["DM","CM"],"法比安·鲁伊斯":["CM","DM","AM"],"李刚仁":["AM","CM","RW"],
+  "扎伊尔-埃梅里":["DM","CM","RB"],"儒尼尼奥":["CM","AM","DM"],"皮亚尼奇":["CM","DM","AM"],"扎卡":["CM","DM"],
+  "安德里希":["DM","CM"],"扎比策":["CM","DM"],"舒尔斯":["CM","DM"],"德容":["DM","CM"],"范德贝克":["CM","AM"],
+  "杰穆罗":["DM","CM"],"哈特博尔":["DM","CM"],"瓜迪奥拉":["DM","CM"],"德科":["AM","CM"],"马尼切":["CM","DM"],
+  "科斯蒂尼亚":["DM","CM"],"鲁伊·科斯塔":["AM","CM"],"巴莱龙":["AM","CM"],"弗兰":["AM","LM"],"罗滕":["LM","LW"],
+  "齐科斯":["DM","CM"],"巴卡约科":["DM","CM"],"勒马尔":["LW","AM","LM"],"埃里克森":["AM","CM"],"范德法特":["AM","CM"],
+  "阿里":["AM","CM"],"德林克沃特":["CM","DM"],"瓦尔布埃纳":["AM","RM"],"卢乔·冈萨雷斯":["AM","CM"],"纳斯里":["AM","CM","RM"],
+  "吉马良斯":["DM","CM"],"奥尔莫":["AM","CM"],"维尔茨":["AM","CM"],"库普梅纳斯":["AM","CM"],"帕帕·戈麦斯":["AM","LW"],
+  "姆希塔良":["AM","RW"],"格策":["AM","ST"],
+  // 前锋 / 边锋
+  "梅西":["RW","AM","ST"],"C罗":["ST","LW","RW","AM"],"大罗":["ST"],"罗纳尔迪尼奥":["LW","AM","ST"],"内马尔":["LW","ST","AM"],
+  "姆巴佩":["ST","LW","RW"],"本泽马":["ST"],"苏亚雷斯":["ST"],"莱万":["ST"],"哈兰德":["ST"],"萨拉赫":["RW","RM","ST"],
+  "马内":["LW","LM","ST"],"亨利":["ST","LW"],"博格坎普":["AM","ST"],"鲁尼":["ST","AM"],"特维斯":["ST"],"范佩西":["ST","LW"],
+  "索尔斯克亚":["ST"],"托雷斯":["ST"],"菲尔米诺":["ST","AM"],"若塔":["ST","LW"],"路易斯·加西亚":["AM","RW","ST"],
+  "凯恩":["ST"],"孙兴慜":["LW","LM","ST"],"贝尔":["RW","RM","ST"],"雷耶斯":["LW","ST"],"德罗巴":["ST"],"舍甫琴科":["ST"],
+  "因扎吉":["ST"],"吉拉迪诺":["ST"],"皮耶罗":["ST","AM"],"特雷泽盖":["ST"],"迪巴拉":["AM","ST"],"伊瓜因":["ST"],
+  "曼朱基奇":["ST","LW"],"埃托奥":["ST","RW"],"米利托":["ST"],"劳尔":["ST","LW"],"维尼修斯":["LW","ST"],"罗德里戈":["RW","ST","LW"],
+  "比利亚":["ST","LW"],"格列兹曼":["ST","AM","LW"],"卡瓦尼":["ST"],"克瓦拉茨赫利亚":["LW","AM"],"奥斯梅恩":["ST"],
+  "因西涅":["LW","AM"],"拉沃齐":["LW","ST"],"穆里尔":["ST"],"萨帕塔":["ST"],"斯卡马卡":["ST"],"伊利契奇":["AM","RW","ST"],
+  "托马斯·穆勒":["AM","RW","ST"],"格纳布里":["RW","LW","ST"],"科曼":["LW","RW"],"萨内":["LW","RW"],"罗本":["RW","RM","LW"],
+  "里贝里":["LW","LM","RW"],"罗伊斯":["ST","LW","AM"],"桑乔":["RW","LW"],"莫伦特斯":["ST"],"久利":["RW","RM","ST"],
+  "普尔绍":["ST"],"法尔考":["ST"],"拉卡泽特":["ST"],"戈武":["RW","ST"],"比森特":["LW","LM"],"米斯塔":["ST"],
+  "蒙特拉":["ST"],"巴蒂斯图塔":["ST"],"特里斯坦":["ST"],"卢克":["LW","ST"],"卡努特":["ST"],"苏索":["RW","AM"],
+  "恩内斯里":["ST"],"博尼法斯":["ST"],"塞斯科":["ST"],"古拉西":["ST"],"恩昆库":["AM","ST","LW"],"维尔纳":["ST","LW"],
+  "希克":["ST"],"希勒":["ST"],"贝拉米":["ST","LW"],"伊萨克":["ST"],"戈登":["LW","RW"],"阿耶夫":["RW","ST","LW"],
+  "奥卡兹基":["ST","AM"],"瓦尔迪":["ST"],"马赫雷斯":["RW","RM","AM"],"安东尼":["RW","LW"],"内雷斯":["LW","RW"],
+  "塔迪奇":["LW","ST","AM"],"齐耶赫":["RW","AM"],"多埃":["RW","AM","ST"],"登贝莱":["RW","LW","ST"],"巴尔科拉":["LW","RW","ST"],
+  "贡萨洛·拉莫斯":["ST"],"萨卡":["RW","RM"],"马丁内利":["LW","LM","ST"],"特罗萨德":["LW","ST","AM"],"哈弗茨":["ST","AM"],
+  "热苏斯":["ST","RW"],"马杜埃凯":["RW","LW"],"格约克雷斯":["ST"],"埃泽":["AM","LW"],"斯特林":["LW","RW","ST"],
+  "佩德罗":["RW","ST","LW"],"凯塔":["CM","DM"],"坎特":["DM","CM"]
+};
+// 兜底：未在 POS 中列出的球员，按其大类给一组合理位置
+const FALLBACK={GK:["GK"],DEF:["RB","CB","LB"],MID:["DM","CM","AM","RM","LM"],FWD:["RW","LW","ST"]};
+
+/* ---------- 球员库：[名字, 球队, 起始年, 结束年, 大类, 进攻o, 防守d, 创造r] ---------- */
+const P = [
+  // 曼联
+  ["基恩","曼联",1993,2005,"MID",65,82,75],["贝克汉姆","曼联",1995,2003,"MID",65,55,88],
+  ["吉格斯","曼联",1991,2014,"MID",78,55,82],["加里·内维尔","曼联",1994,2011,"DEF",35,80,62],
+  ["范德萨","曼联",2005,2011,"GK",20,88,32],["费迪南德","曼联",2002,2014,"DEF",40,88,60],
+  ["维迪奇","曼联",2006,2014,"DEF",38,88,48],["斯科尔斯","曼联",1994,2013,"MID",72,62,88],
+  ["C罗","曼联",2003,2009,"FWD",95,35,72],["鲁尼","曼联",2004,2017,"FWD",86,45,72],
+  ["范佩西","曼联",2012,2015,"FWD",88,40,70],["德赫亚","曼联",2011,2023,"GK",22,87,38],
+  // 利物浦
+  ["杰拉德","利物浦",1998,2015,"MID",80,70,84],["哈维·阿隆索","利物浦",2004,2009,"MID",60,72,86],
+  ["卡拉格","利物浦",1996,2013,"DEF",35,84,55],["托雷斯","利物浦",2007,2011,"FWD",86,35,65],
+  ["阿利松","利物浦",2018,2026,"GK",22,90,40],["范戴克","利物浦",2018,2026,"DEF",45,91,65],
+  ["阿诺德","利物浦",2016,2025,"DEF",55,72,84],["萨拉赫","利物浦",2017,2026,"FWD",90,38,72],
+  ["马内","利物浦",2016,2022,"FWD",86,42,68],["亨德森","利物浦",2011,2023,"MID",62,74,74],
+  ["库蒂尼奥","利物浦",2013,2018,"MID",82,40,84],["苏亚雷斯","利物浦",2011,2014,"FWD",90,42,76],
+  // 阿森纳（无敌军团 + 当代）
+  ["莱曼","阿森纳",2003,2008,"GK",18,84,30],["坎贝尔","阿森纳",2001,2006,"DEF",38,86,50],
+  ["阿什利·科尔","阿森纳",2000,2006,"DEF",48,84,65],["维埃拉","阿森纳",1996,2005,"MID",68,84,76],
+  ["皮雷","阿森纳",2000,2006,"MID",78,50,82],["亨利","阿森纳",1999,2007,"FWD",90,35,78],
+  ["博格坎普","阿森纳",1995,2006,"FWD",84,35,85],["法布雷加斯","阿森纳",2003,2011,"MID",78,52,86],
+  ["拉亚","阿森纳",2023,2026,"GK",20,87,44],["莫斯克拉","阿森纳",2025,2026,"DEF",42,80,56],
+  ["萨利巴","阿森纳",2021,2026,"DEF",42,88,64],["加布里埃尔","阿森纳",2020,2026,"DEF",44,87,56],
+  ["因卡皮耶","阿森纳",2025,2026,"DEF",48,82,62],["赖斯","阿森纳",2023,2026,"MID",72,82,80],
+  ["刘易斯-斯凯利","阿森纳",2024,2026,"MID",60,72,76],["萨卡","阿森纳",2019,2026,"FWD",88,45,84],
+  ["厄德高","阿森纳",2021,2026,"MID",70,55,90],["特罗萨德","阿森纳",2023,2026,"FWD",82,42,76],
+  ["哈弗茨","阿森纳",2023,2026,"FWD",84,48,72],["苏比门迪","阿森纳",2025,2026,"MID",55,80,80],
+  ["埃泽","阿森纳",2025,2026,"MID",84,42,84],["格约克雷斯","阿森纳",2025,2026,"FWD",88,40,56],
+  ["马丁内利","阿森纳",2021,2026,"FWD",84,45,74],
+  // 切尔西
+  ["切赫","切尔西",2004,2015,"GK",20,89,34],["特里","切尔西",1998,2017,"DEF",42,87,52],
+  ["兰帕德","切尔西",2001,2014,"MID",85,62,82],["埃辛","切尔西",2005,2014,"MID",62,80,68],
+  ["德罗巴","切尔西",2004,2015,"FWD",88,45,62],["阿扎尔","切尔西",2012,2019,"MID",88,40,85],
+  ["坎特","切尔西",2016,2023,"MID",50,84,66],
+  // 曼城
+  ["埃德森","曼城",2017,2026,"GK",24,88,44],["迪亚斯","曼城",2020,2026,"DEF",40,88,60],
+  ["沃克","曼城",2017,2025,"DEF",50,83,55],["德布劳内","曼城",2015,2025,"MID",82,55,93],
+  ["罗德里","曼城",2019,2026,"MID",55,82,80],
+  ["哈兰德","曼城",2022,2026,"FWD",93,30,55],["阿圭罗","曼城",2011,2021,"FWD",88,35,68],
+  ["大卫·席尔瓦","曼城",2010,2020,"MID",70,50,90],["贝尔纳多·席尔瓦","曼城",2017,2026,"MID",72,62,84],
+  ["斯通斯","曼城",2016,2026,"DEF",50,84,68],["阿克","曼城",2020,2026,"DEF",48,82,62],
+  ["京多安","曼城",2016,2023,"MID",72,62,82],["福登","曼城",2019,2026,"MID",82,52,82],
+  ["格拉利什","曼城",2021,2026,"FWD",80,45,82],["斯特林","曼城",2015,2022,"FWD",84,42,76],
+  // 皇马
+  ["卡西利亚斯","皇马",1999,2015,"GK",18,90,34],["罗伯托·卡洛斯","皇马",1996,2007,"DEF",55,82,70],
+  ["齐达内","皇马",2001,2006,"MID",75,55,95],["菲戈","皇马",2000,2005,"MID",82,48,86],
+  ["大罗","皇马",2002,2007,"FWD",95,30,75],["劳尔","皇马",1994,2010,"FWD",84,40,70],
+  ["拉莫斯","皇马",2005,2021,"DEF",48,89,60],["马塞洛","皇马",2007,2022,"DEF",60,76,78],
+  ["莫德里奇","皇马",2012,2024,"MID",65,65,90],["克罗斯","皇马",2014,2024,"MID",60,60,91],
+  ["C罗","皇马",2009,2018,"FWD",96,35,72],["本泽马","皇马",2009,2023,"FWD",88,40,78],
+  ["库尔图瓦","皇马",2018,2026,"GK",22,90,40],["维尼修斯","皇马",2018,2026,"FWD",88,40,75],
+  ["贝林厄姆","皇马",2023,2026,"MID",84,68,84],["卡瓦哈尔","皇马",2013,2026,"DEF",50,82,72],
+  ["罗德里戈","皇马",2019,2026,"FWD",83,40,76],
+  // 巴萨
+  ["瓜迪奥拉","巴萨",1990,2001,"MID",55,70,84],["巴尔德斯","巴萨",2002,2014,"GK",18,84,40],
+  ["普约尔","巴萨",1999,2014,"DEF",38,88,55],["皮克","巴萨",2008,2022,"DEF",45,86,70],
+  ["阿尔维斯","巴萨",2008,2016,"DEF",58,78,80],["哈维","巴萨",1998,2015,"MID",55,60,94],
+  ["伊涅斯塔","巴萨",2002,2018,"MID",70,58,92],["布斯克茨","巴萨",2008,2023,"MID",45,80,84],
+  ["梅西","巴萨",2004,2021,"FWD",96,35,90],["苏亚雷斯","巴萨",2014,2020,"FWD",90,42,75],
+  ["罗纳尔迪尼奥","巴萨",2003,2008,"FWD",90,35,90],["德科","巴萨",2004,2008,"MID",72,55,86],
+  ["埃托奥","巴萨",2004,2009,"FWD",88,42,66],
+  // 马竞
+  ["奥布拉克","马竞",2014,2026,"GK",18,90,36],["戈丁","马竞",2010,2019,"DEF",38,88,52],
+  ["科克","马竞",2009,2026,"MID",60,70,80],["格列兹曼","马竞",2014,2026,"FWD",85,48,78],
+  // 尤文
+  ["布冯","尤文",2001,2021,"GK",18,93,34],["图拉姆","尤文",2001,2006,"DEF",42,87,58],
+  ["卡纳瓦罗","尤文",2004,2010,"DEF",40,90,55],["内德维德","尤文",2001,2009,"MID",82,65,80],
+  ["皮耶罗","尤文",1993,2012,"FWD",84,38,80],["特雷泽盖","尤文",2000,2010,"FWD",84,35,55],
+  ["基耶利尼","尤文",2005,2023,"DEF",38,89,50],["博努奇","尤文",2010,2023,"DEF",45,85,72],
+  ["皮尔洛","尤文",2011,2015,"MID",58,58,92],["C罗","尤文",2018,2021,"FWD",94,35,70],
+  // AC米兰
+  ["马尔蒂尼","AC米兰",1985,2009,"DEF",45,93,60],["内斯塔","AC米兰",2002,2012,"DEF",38,91,55],
+  ["卡卡","AC米兰",2003,2009,"MID",85,50,85],["加图索","AC米兰",1999,2012,"MID",50,84,60],
+  ["西多夫","AC米兰",2002,2012,"MID",70,65,82],["舍甫琴科","AC米兰",1999,2009,"FWD",88,38,65],
+  ["皮尔洛","AC米兰",2001,2011,"MID",58,58,92],
+  // 国际米兰
+  ["塞萨尔","国际米兰",2005,2012,"GK",18,86,36],["萨内蒂","国际米兰",1995,2014,"DEF",55,85,70],
+  ["马特拉齐","国际米兰",2001,2011,"DEF",42,84,48],["坎比亚索","国际米兰",2004,2012,"MID",55,80,70],
+  ["埃托奥","国际米兰",2009,2011,"FWD",88,42,65],["斯内德","国际米兰",2009,2013,"MID",80,55,86],
+  ["米利托","国际米兰",2009,2014,"FWD",82,38,62],["大罗","国际米兰",1997,2002,"FWD",95,28,73],
+  // 拜仁
+  ["诺伊尔","拜仁",2011,2026,"GK",28,92,52],["拉姆","拜仁",2005,2017,"DEF",55,84,75],
+  ["阿拉巴","拜仁",2010,2021,"DEF",55,83,74],["施魏因施泰格","拜仁",2002,2015,"MID",68,72,82],
+  ["罗本","拜仁",2009,2019,"MID",88,45,82],["里贝里","拜仁",2007,2019,"MID",84,48,84],
+  ["托马斯·穆勒","拜仁",2008,2025,"FWD",80,45,80],["莱万","拜仁",2014,2022,"FWD",92,35,65],
+  ["卡恩","拜仁",2000,2008,"GK",22,91,34],["巴拉克","拜仁",2002,2006,"MID",78,68,78],
+  ["埃芬博格","拜仁",1998,2002,"MID",65,68,80],["埃尔伯","拜仁",1997,2003,"FWD",84,38,66],
+  // 多特
+  ["胡梅尔斯","多特",2008,2024,"DEF",42,86,72],["京多安","多特",2011,2016,"MID",72,62,82],
+  ["罗伊斯","多特",2012,2023,"FWD",84,45,80],["莱万","多特",2010,2014,"FWD",90,35,62],
+  ["贝林厄姆","多特",2020,2023,"MID",82,70,84],["哈兰德","多特",2020,2022,"FWD",92,30,55],
+  ["桑乔","多特",2017,2021,"FWD",84,42,80],
+  // 巴黎（梅西/姆巴佩时代 + 25/26 卫冕阵）
+  ["维拉蒂","巴黎",2012,2023,"MID",55,70,84],["姆巴佩","巴黎",2017,2024,"FWD",93,35,75],
+  ["内马尔","巴黎",2017,2023,"FWD",88,38,88],["梅西","巴黎",2021,2023,"FWD",90,35,88],
+  ["多纳鲁马","巴黎",2021,2025,"GK",22,86,40],["马尔基尼奥斯","巴黎",2013,2026,"DEF",42,86,70],
+  ["萨福诺夫","巴黎",2024,2026,"GK",18,84,36],["哈基米","巴黎",2021,2026,"DEF",55,80,76],
+  ["帕乔","巴黎",2024,2026,"DEF",35,84,55],["努诺·门德斯","巴黎",2022,2026,"DEF",55,82,74],
+  ["若昂·内维斯","巴黎",2024,2026,"MID",65,75,82],["维蒂尼亚","巴黎",2022,2026,"MID",68,70,88],
+  ["法比安·鲁伊斯","巴黎",2023,2026,"MID",70,68,82],["多埃","巴黎",2024,2026,"FWD",85,40,80],
+  ["登贝莱","巴黎",2023,2026,"FWD",90,40,82],["克瓦拉茨赫利亚","巴黎",2025,2026,"FWD",86,38,82],
+  ["李刚仁","巴黎",2023,2026,"MID",72,55,80],["巴尔科拉","巴黎",2023,2026,"FWD",84,40,74],
+  ["贡萨洛·拉莫斯","巴黎",2023,2026,"FWD",82,42,56],["扎伊尔-埃梅里","巴黎",2023,2026,"MID",62,74,76],
+  // 马赛
+  ["德罗巴","马赛",2003,2004,"FWD",86,45,60],
+  // 热刺
+  ["凯恩","热刺",2011,2023,"FWD",90,40,72],["孙兴慜","热刺",2015,2025,"FWD",87,42,68],
+  ["贝尔","热刺",2007,2013,"FWD",87,45,74],["洛里","热刺",2012,2023,"GK",20,85,38],
+  ["埃里克森","热刺",2013,2020,"MID",72,52,84],
+  // 莱斯特（2016 黑马夺冠）
+  ["瓦尔迪","莱斯特",2012,2025,"FWD",84,45,55],["马赫雷斯","莱斯特",2014,2018,"MID",82,42,82],
+  ["坎特","莱斯特",2015,2016,"MID",50,82,66],["卡·舒梅切尔","莱斯特",2011,2022,"GK",18,82,34],
+  // 纽卡斯尔
+  ["希勒","纽卡斯尔",1996,2006,"FWD",88,38,58],
+  // 瓦伦西亚
+  ["比利亚","瓦伦西亚",2005,2010,"FWD",87,40,72],["艾马尔","瓦伦西亚",2001,2008,"MID",78,45,86],
+  ["卡尼萨雷斯","瓦伦西亚",1998,2008,"GK",18,84,32],["阿尔贝尔达","瓦伦西亚",2000,2013,"MID",48,78,62],
+  // 塞维利亚
+  ["拉基蒂奇","塞维利亚",2011,2024,"MID",70,58,82],["卡努特","塞维利亚",2005,2012,"FWD",82,42,68],
+  // 罗马
+  ["托蒂","罗马",1993,2017,"FWD",86,40,86],["德罗西","罗马",2001,2019,"MID",60,80,72],
+  // 那不勒斯
+  ["哈姆西克","那不勒斯",2007,2019,"MID",78,60,80],["卡瓦尼","那不勒斯",2010,2013,"FWD",87,42,60],
+  ["克瓦拉茨赫利亚","那不勒斯",2022,2025,"FWD",85,38,82],["奥斯梅恩","那不勒斯",2020,2025,"FWD",87,40,55],
+  // 佛罗伦萨
+  ["巴蒂斯图塔","佛罗伦萨",1991,2000,"FWD",90,35,62],["鲁伊·科斯塔","佛罗伦萨",1994,2001,"MID",70,48,88],
+  // 拉齐奥
+  ["内德维德","拉齐奥",1996,2001,"MID",80,65,80],
+  // 拜仁/勒沃库森/莱比锡（德甲扩充）
+  ["维尔茨","勒沃库森",2020,2025,"MID",80,52,86],["格里马尔多","勒沃库森",2023,2026,"DEF",58,76,78],
+  ["希克","勒沃库森",2021,2026,"FWD",84,40,55],["恩昆库","莱比锡",2019,2023,"FWD",84,42,80],
+  ["维尔纳","莱比锡",2016,2024,"FWD",84,42,60],
+  // 法甲
+  ["法尔考","摩纳哥",2013,2014,"FWD",87,40,58],["儒尼尼奥","里昂",2001,2009,"MID",70,50,88],
+  ["拉卡泽特","里昂",2010,2017,"FWD",84,42,68],
+  // 波尔图（2004 黑马夺冠，穆里尼奥）
+  ["维托尔·巴亚","波尔图",1996,2002,"GK",18,85,34],["卡瓦略","波尔图",2001,2004,"DEF",40,86,58],
+  ["豪尔赫·科斯塔","波尔图",1990,2004,"DEF",36,83,48],["保罗·费雷拉","波尔图",2000,2004,"DEF",48,80,60],
+  ["马尼切","波尔图",2002,2005,"MID",68,72,80],["科斯蒂尼亚","波尔图",2001,2005,"MID",52,80,66],
+  ["德科","波尔图",1999,2004,"MID",72,55,86],["德莱","波尔图",2002,2004,"FWD",80,40,56],
+  ["麦卡锡","波尔图",2002,2004,"FWD",82,36,58],["卡洛斯·阿尔贝托","波尔图",2003,2004,"FWD",76,38,66],
+  // 黑马·阿贾克斯（2019 欧冠四强青春风暴）
+  ["奥纳纳","阿贾克斯",2016,2022,"GK",22,83,42],["德里赫特","阿贾克斯",2016,2019,"DEF",45,84,60],
+  ["德容","阿贾克斯",2015,2019,"MID",60,72,84],["范德贝克","阿贾克斯",2015,2020,"MID",74,55,78],
+  ["齐耶赫","阿贾克斯",2016,2020,"FWD",84,38,84],["塔迪奇","阿贾克斯",2018,2022,"FWD",82,40,82],
+  // 黑马·亚特兰大（2019-21 意甲黑马）
+  ["戈森斯","亚特兰大",2017,2021,"DEF",60,74,70],["帕帕·戈麦斯","亚特兰大",2014,2021,"MID",80,42,84],
+  ["伊利契奇","亚特兰大",2017,2022,"FWD",84,38,82],["萨帕塔","亚特兰大",2018,2023,"FWD",84,40,60],
+  // 黑马·拉科鲁尼亚（超级拉科，2000 西甲冠军/2004 欧冠四强）
+  ["巴莱龙","拉科鲁尼亚",2000,2009,"MID",70,48,86],["毛罗·席尔瓦","拉科鲁尼亚",2000,2005,"MID",48,80,66],
+  ["卡普德维拉","拉科鲁尼亚",2000,2007,"DEF",50,78,62],["特里斯坦","拉科鲁尼亚",2000,2006,"FWD",84,38,62],
+  ["卢克","拉科鲁尼亚",2002,2007,"FWD",80,40,62],["莫利纳","拉科鲁尼亚",2000,2006,"GK",18,82,32],
+  ["弗兰","拉科鲁尼亚",2000,2005,"MID",65,50,84],
+  /* ===== 补全各队当打阵容（让经典年份能凑出完整 XI） ===== */
+  // 曼联 ~2008
+  ["卡里克","曼联",2006,2018,"MID",60,72,78],["埃弗拉","曼联",2006,2014,"DEF",55,82,68],
+  ["朴智星","曼联",2005,2012,"MID",62,72,70],["特维斯","曼联",2007,2009,"FWD",85,45,72],
+  ["布朗","曼联",2000,2011,"DEF",35,80,45],["索尔斯克亚","曼联",1996,2007,"FWD",80,38,62],
+  // 利物浦 ~2005/2019
+  ["罗伯逊","利物浦",2017,2026,"DEF",55,76,80],["马蒂普","利物浦",2016,2024,"DEF",40,82,55],
+  ["法比尼奥","利物浦",2018,2024,"MID",55,80,72],["维纳尔杜姆","利物浦",2016,2021,"MID",65,68,76],
+  ["菲尔米诺","利物浦",2015,2023,"FWD",84,55,80],["若塔","利物浦",2020,2025,"FWD",84,45,68],
+  ["希皮亚","利物浦",1999,2009,"DEF",35,84,48],["哈曼","利物浦",1999,2006,"MID",55,75,72],
+  ["路易斯·加西亚","利物浦",2004,2007,"FWD",80,40,76],
+  // 阿森纳（无敌军团 + 当代补全）
+  ["劳伦","阿森纳",2000,2007,"DEF",48,80,58],["科洛·图雷","阿森纳",2002,2009,"DEF",45,82,52],
+  ["吉尔伯托·席尔瓦","阿森纳",2002,2008,"MID",55,78,70],["永贝里","阿森纳",1998,2007,"MID",78,52,76],
+  ["雷耶斯","阿森纳",2004,2006,"FWD",80,40,72],["怀特","阿森纳",2021,2026,"DEF",48,82,68],
+  ["廷伯","阿森纳",2023,2026,"DEF",55,80,68],["卡拉菲奥里","阿森纳",2024,2026,"DEF",55,80,70],
+  ["津琴科","阿森纳",2022,2025,"DEF",60,72,80],["梅里诺","阿森纳",2024,2026,"MID",70,72,76],
+  ["热苏斯","阿森纳",2022,2026,"FWD",82,48,76],["马杜埃凯","阿森纳",2025,2026,"FWD",82,42,74],
+  // 切尔西 ~2012
+  ["伊万诺维奇","切尔西",2008,2017,"DEF",48,84,55],["大卫·路易斯","切尔西",2011,2016,"DEF",55,80,68],
+  ["阿什利·科尔","切尔西",2006,2014,"DEF",48,84,65],["马塔","切尔西",2011,2014,"MID",80,45,84],
+  ["拉米雷斯","切尔西",2010,2016,"MID",62,72,70],["托雷斯","切尔西",2011,2014,"FWD",80,38,64],
+  // 皇马（2003 银河战舰 + 2017 三连冠补全）
+  ["耶罗","皇马",1989,2003,"DEF",45,84,58],["萨尔加多","皇马",1999,2009,"DEF",52,78,55],
+  ["马克莱莱","皇马",2000,2003,"MID",45,82,64],["古蒂","皇马",1995,2010,"MID",70,50,84],
+  ["贝克汉姆","皇马",2003,2007,"MID",65,52,86],["凯洛尔·纳瓦斯","皇马",2014,2019,"GK",20,86,40],
+  ["瓦拉内","皇马",2011,2021,"DEF",45,85,52],["卡塞米罗","皇马",2013,2022,"MID",55,84,66],
+  ["伊斯科","皇马",2013,2022,"MID",78,50,84],["贝尔","皇马",2013,2022,"FWD",86,45,74],
+  // 巴萨 ~2011 梦三补全
+  ["阿比达尔","巴萨",2007,2013,"DEF",45,82,55],["佩德罗","巴萨",2008,2014,"FWD",82,45,74],
+  ["比利亚","巴萨",2010,2013,"FWD",87,40,72],["凯塔","巴萨",2008,2012,"MID",65,68,74],
+  ["亨利","巴萨",2007,2010,"FWD",85,38,76],
+  // 尤文 ~2003/2017
+  ["戴维斯","尤文",1997,2004,"MID",62,76,76],["卡莫拉内西","尤文",2002,2010,"MID",70,55,74],
+  ["亚历克斯·桑德罗","尤文",2015,2023,"DEF",55,80,66],["马尔基西奥","尤文",2006,2018,"MID",68,68,78],
+  ["迪巴拉","尤文",2015,2022,"FWD",86,40,84],["伊瓜因","尤文",2016,2020,"FWD",86,40,68],
+  ["利希施泰纳","尤文",2011,2018,"DEF",50,78,62],["赫迪拉","尤文",2015,2021,"MID",62,68,74],
+  ["曼朱基奇","尤文",2015,2019,"FWD",82,55,58],
+  // 国米 2010 三冠补全
+  ["麦孔","国际米兰",2006,2012,"DEF",58,80,68],["卢西奥","国际米兰",2009,2012,"DEF",45,85,52],
+  ["萨穆埃尔","国际米兰",2005,2014,"DEF",40,85,48],["潘德夫","国际米兰",2010,2011,"FWD",78,45,76],
+  ["斯坦科维奇","国际米兰",2004,2013,"MID",72,60,78],
+  // AC米兰 ~2007
+  ["卡福","AC米兰",2003,2008,"DEF",55,80,62],["斯塔姆","AC米兰",2004,2007,"DEF",42,86,50],
+  ["奥多","AC米兰",2002,2010,"DEF",55,75,68],["安布罗西尼","AC米兰",1995,2013,"MID",55,75,66],
+  ["因扎吉","AC米兰",2001,2012,"FWD",86,35,55],["迪达","AC米兰",2000,2010,"GK",18,86,30],
+  ["吉拉迪诺","AC米兰",2005,2008,"FWD",82,38,62],
+  // 拜仁 ~2013/2020
+  ["博阿滕","拜仁",2011,2021,"DEF",45,84,55],["哈维·马丁内斯","拜仁",2012,2018,"MID",50,80,66],
+  ["基米希","拜仁",2015,2026,"DEF",60,78,84],["戈雷茨卡","拜仁",2018,2024,"MID",72,70,76],
+  ["格纳布里","拜仁",2017,2026,"FWD",84,45,78],["科曼","拜仁",2017,2026,"FWD",84,42,78],
+  ["萨内","拜仁",2020,2025,"FWD",84,42,80],["蒂亚戈","拜仁",2013,2020,"MID",65,62,86],
+  ["曼朱基奇","拜仁",2012,2014,"FWD",84,45,58],
+  // 多特 ~2013
+  ["魏登费勒","多特",2005,2016,"GK",18,84,34],["苏博蒂奇","多特",2008,2016,"DEF",40,82,48],
+  ["皮什切克","多特",2010,2020,"DEF",52,80,62],["本德","多特",2009,2017,"MID",52,78,66],
+  ["格策","多特",2009,2020,"MID",80,48,82],["姆希塔良","多特",2013,2016,"MID",80,52,82],
+  ["格罗斯克罗伊茨","多特",2009,2016,"DEF",55,72,68],
+  // 那不勒斯（2023 意甲冠军等）
+  ["拉沃齐","那不勒斯",2007,2014,"FWD",82,42,78],["库利巴利","那不勒斯",2014,2022,"DEF",42,86,55],
+  ["因西涅","那不勒斯",2010,2022,"FWD",84,42,82],["梅雷特","那不勒斯",2018,2026,"GK",18,82,38],
+  ["迪洛伦佐","那不勒斯",2019,2026,"DEF",52,78,66],["麦克托米奈","那不勒斯",2024,2026,"MID",70,72,72],
+  ["安古伊萨","那不勒斯",2021,2026,"MID",60,75,72],["金玟哉","那不勒斯",2022,2023,"DEF",48,84,55],
+  ["洛博特卡","那不勒斯",2020,2026,"MID",48,72,80],["齐林斯基","那不勒斯",2016,2024,"MID",72,58,80],
+  // 塞维利亚
+  ["赫苏斯·纳瓦斯","塞维利亚",2003,2026,"DEF",55,72,78],["巴内加","塞维利亚",2014,2020,"MID",62,58,82],
+  ["费尔南多","塞维利亚",2017,2021,"MID",50,78,64],["苏索","塞维利亚",2020,2024,"FWD",80,40,80],
+  ["恩内斯里","塞维利亚",2020,2024,"FWD",84,40,58],
+  // 瓦伦西亚
+  ["巴拉哈","瓦伦西亚",2000,2009,"MID",55,76,72],["比森特","瓦伦西亚",2000,2009,"FWD",80,42,80],
+  ["米斯塔","瓦伦西亚",2000,2006,"FWD",82,38,58],["阿亚拉","瓦伦西亚",2000,2007,"DEF",40,86,50],
+  ["马切纳","瓦伦西亚",2001,2010,"DEF",45,80,58],
+  // 罗马
+  ["皮萨罗","罗马",2001,2005,"MID",55,72,78],["蒙特拉","罗马",1999,2009,"FWD",84,38,62],
+  ["阿尔代尔","罗马",1990,2003,"DEF",40,84,52],["坎德拉","罗马",1997,2005,"DEF",55,72,72],
+  ["佩罗塔","罗马",2004,2008,"MID",62,62,76],["巴蒂斯图塔","罗马",2000,2003,"FWD",88,35,62],
+  // 热刺
+  ["莫德里奇","热刺",2008,2012,"MID",62,58,86],["范德法特","热刺",2010,2012,"MID",78,48,84],
+  ["代尔","热刺",2014,2022,"DEF",48,78,60],["阿里","热刺",2015,2021,"MID",78,55,78],
+  ["沃克","热刺",2009,2017,"DEF",50,80,55],
+  // 莱斯特
+  ["德林克沃特","莱斯特",2012,2017,"MID",55,72,72],["富克斯","莱斯特",2015,2020,"DEF",48,78,62],
+  ["摩根","莱斯特",2012,2021,"DEF",40,80,48],["奥卡兹基","莱斯特",2015,2019,"FWD",78,45,76],
+  // 里昂
+  ["本泽马","里昂",2005,2009,"FWD",84,40,72],["戈武","里昂",2005,2010,"FWD",80,42,72],
+  ["皮亚尼奇","里昂",2008,2011,"MID",60,55,82],["格罗索","里昂",2007,2009,"DEF",52,76,64],
+  // 勒沃库森（2024 不败夺冠）
+  ["扎卡","勒沃库森",2023,2026,"MID",60,72,78],["弗林蓬","勒沃库森",2021,2026,"DEF",60,72,76],
+  ["塔","勒沃库森",2017,2026,"DEF",42,82,52],["因卡皮耶","勒沃库森",2021,2025,"DEF",48,82,62],
+  ["安德里希","勒沃库森",2020,2026,"MID",58,76,66],["博尼法斯","勒沃库森",2023,2026,"FWD",84,42,58],
+  // 莱比锡
+  ["奥尔莫","莱比锡",2020,2024,"MID",78,50,84],["塞斯科","莱比锡",2023,2025,"FWD",84,40,55],
+  ["乌帕梅卡诺","莱比锡",2017,2021,"DEF",45,82,55],["扎比策","莱比锡",2014,2021,"MID",70,62,76],
+  ["克洛斯特曼","莱比锡",2014,2024,"DEF",48,80,55],["古拉西","莱比锡",2022,2026,"FWD",86,40,56],
+  // 亚特兰大
+  ["托洛伊","亚特兰大",2015,2021,"DEF",45,82,55],["杰穆罗","亚特兰大",2017,2021,"MID",50,78,64],
+  ["哈特博尔","亚特兰大",2018,2022,"MID",58,72,74],["穆里尔","亚特兰大",2019,2023,"FWD",82,40,72],
+  ["库普梅纳斯","亚特兰大",2022,2024,"MID",78,55,82],["斯卡马卡","亚特兰大",2023,2026,"FWD",84,40,58],
+  // 阿贾克斯
+  ["布林德","阿贾克斯",2018,2022,"DEF",48,78,72],["维尔特曼","阿贾克斯",2015,2020,"DEF",52,76,64],
+  ["内雷斯","阿贾克斯",2017,2020,"FWD",82,40,78],["舒尔斯","阿贾克斯",2017,2020,"MID",55,76,70],
+  ["安东尼","阿贾克斯",2020,2022,"FWD",82,40,78],
+  // 马赛（补到可玩）
+  ["曼丹达","马赛",2007,2016,"GK",18,84,36],["里贝里","马赛",2005,2007,"FWD",82,45,82],
+  ["纳斯里","马赛",2004,2008,"MID",78,50,82],["卢乔·冈萨雷斯","马赛",2008,2011,"MID",78,55,82],
+  ["瓦尔布埃纳","马赛",2008,2014,"MID",78,45,82],["巴特兹","马赛",2003,2004,"GK",18,82,34],
+  ["阿耶夫","马赛",2007,2014,"FWD",80,45,74],
+  // 纽卡斯尔（世纪初 + 2024）
+  ["吉文","纽卡斯尔",1997,2009,"GK",18,84,34],["罗伯特","纽卡斯尔",2001,2005,"MID",72,48,80],
+  ["贝拉米","纽卡斯尔",2001,2005,"FWD",82,42,68],["伊萨克","纽卡斯尔",2022,2025,"FWD",86,42,66],
+  ["吉马良斯","纽卡斯尔",2022,2026,"MID",62,76,80],["波普","纽卡斯尔",2022,2026,"GK",18,83,36],
+  ["特里皮尔","纽卡斯尔",2022,2025,"DEF",52,76,80],["博特曼","纽卡斯尔",2022,2026,"DEF",42,82,52],
+  ["戈登","纽卡斯尔",2023,2026,"FWD",82,45,74],
+  // 摩纳哥（2004 + 2017 双黑马）
+  ["弗拉维奥·罗马","摩纳哥",2001,2007,"GK",18,82,32],["埃弗拉","摩纳哥",2002,2006,"DEF",52,80,66],
+  ["斯奎拉奇","摩纳哥",2002,2006,"DEF",40,82,48],["吉维特","摩纳哥",2001,2008,"DEF",38,80,50],
+  ["久利","摩纳哥",1998,2004,"FWD",80,42,80],["罗滕","摩纳哥",2002,2005,"MID",72,48,80],
+  ["莫伦特斯","摩纳哥",2003,2004,"FWD",84,42,64],["普尔绍","摩纳哥",2002,2004,"FWD",80,38,58],
+  ["齐科斯","摩纳哥",2000,2005,"MID",50,76,62],["姆巴佩","摩纳哥",2015,2017,"FWD",84,38,74],
+  ["法比尼奥","摩纳哥",2013,2018,"MID",55,78,70],["贝尔纳多·席尔瓦","摩纳哥",2014,2017,"MID",78,58,84],
+  ["门迪","摩纳哥",2016,2017,"DEF",58,76,70],["勒马尔","摩纳哥",2015,2018,"MID",75,50,82],
+  ["苏巴希奇","摩纳哥",2014,2019,"GK",18,82,34],["西迪贝","摩纳哥",2016,2019,"DEF",55,76,62],
+  ["格利克","摩纳哥",2016,2019,"DEF",40,80,50],["巴卡约科","摩纳哥",2014,2017,"MID",55,78,66],
+].map(a=>({n:a[0],c:a[1],from:a[2],to:a[3],o:a[5],d:a[6],r:a[7], pos:(POS[a[0]]||FALLBACK[a[4]])}));
+
+const YEAR_MIN=2000, YEAR_MAX=2026;
+const CLUBS=[...new Set(P.map(p=>p.c))];
+// 12 个细分位置
+const POSLABEL={GK:"门将",RB:"右后卫",CB:"中后卫",LB:"左后卫",DM:"后腰",CM:"中前卫",AM:"前腰",RM:"右前卫",LM:"左前卫",RW:"右边锋",LW:"左边锋",ST:"中锋"};
+const POSABBR ={GK:"门将",RB:"右卫",CB:"中卫",LB:"左卫",DM:"后腰",CM:"中前",AM:"前腰",RM:"右前",LM:"左前",RW:"右锋",LW:"左锋",ST:"中锋"};
+const TIER    ={GK:"GK",RB:"DEF",CB:"DEF",LB:"DEF",DM:"MID",CM:"MID",AM:"MID",RM:"MID",LM:"MID",RW:"FWD",LW:"FWD",ST:"FWD"};
+const TIERNAME={GK:"门将",DEF:"后卫",MID:"中场",FWD:"前锋"};
+// 位置等价：球员的某位置可填入的实际空位（让"前腰"也能踢"中前卫"、"边锋"也能踢"边前卫"等）
+const EQUIV={GK:["GK"],RB:["RB"],CB:["CB"],LB:["LB"],
+  DM:["DM","CM"],CM:["CM","DM","AM"],AM:["AM","CM"],RM:["RM","RW"],LM:["LM","LW"],
+  RW:["RW","RM"],LW:["LW","LM"],ST:["ST"]};
+
+// 阵型：lines=从前场到后场每行的位置；wt=三线权重
+const FORMATIONS = {
+  "4-4-2":  {lines:[["ST","ST"],["LM","CM","CM","RM"],["LB","CB","CB","RB"],["GK"]], wt:{def:.34,mid:.33,att:.33}, desc:"均衡"},
+  "4-3-3":  {lines:[["LW","ST","RW"],["CM","DM","CM"],["LB","CB","CB","RB"],["GK"]], wt:{def:.32,mid:.30,att:.38}, desc:"强攻"},
+  "3-5-2":  {lines:[["ST","ST"],["LM","CM","AM","CM","RM"],["CB","CB","CB"],["GK"]], wt:{def:.30,mid:.40,att:.30}, desc:"中场绞肉"},
+  "4-2-3-1":{lines:[["ST"],["LM","AM","RM"],["DM","DM"],["LB","CB","CB","RB"],["GK"]], wt:{def:.36,mid:.36,att:.28}, desc:"稳守反击"},
+};
+let currentFormation = "4-4-2";
+
+/* ---------- 游戏状态 ---------- */
+let state;
+function reset(){
+  const fm=FORMATIONS[currentFormation];
+  state={
+    slots:fm.lines.flat().map(pos=>({pos,pl:null})),   // 11 个具体空位
+    picked:new Set(),
+    round:1,
+    skipClub:1, skipYear:1,
+    current:null,                 // {c, year, players}
+    pending:null,                 // 待选空位的球员 {pl, options}
+    blind:document.getElementById("blind").checked,
+    formation:fm
+  };
+  document.getElementById("fname").textContent=currentFormation;
+  renderFbar();
+  document.getElementById("mask").classList.remove("on");
+  spin();
+  render();
+}
+
+function fits(pl,slotPos){ return pl.pos.some(p=>EQUIV[p].includes(slotPos)); }
+function openFor(pl){ return state.slots.filter(s=>!s.pl && fits(pl,s.pos)); }
+function selectable(pl){ return !state.picked.has(pl.n) && openFor(pl).length>0; }
+// 某队在某一年在队的球员
+function activeAt(club,year){ return P.filter(p=>p.c===club && p.from<=year && year<=p.to); }
+
+// 所有「年份+球队」里阵容够厚(≥minR)且仍有可选球员的组合
+const MIN_ROSTER=5;
+function validPairs(minR){
+  const pairs=[];
+  for(let y=YEAR_MIN;y<=YEAR_MAX;y++)
+    for(const c of CLUBS){
+      const a=activeAt(c,y);
+      if(a.length>=minR && a.some(selectable)) pairs.push({c,year:y});
+    }
+  return pairs;
+}
+
+function spin(opt={}){
+  let pairs=validPairs(MIN_ROSTER);
+  if(!pairs.length) pairs=validPairs(1);
+  if(state.current && (opt.diffClub||opt.diffYear)){
+    const cur=state.current; let f;
+    if(opt.diffClub){                                   // 跳过球队：同一年，换球队
+      f=pairs.filter(x=>x.year===cur.year && x.c!==cur.c);
+      if(!f.length) f=validPairs(1).filter(x=>x.year===cur.year && x.c!==cur.c);
+      if(!f.length) f=pairs.filter(x=>x.c!==cur.c);     // 该年再无别队才放宽年份
+    }else{                                              // 跳过年份：同一球队，换年份
+      f=pairs.filter(x=>x.c===cur.c && x.year!==cur.year);
+      if(!f.length) f=validPairs(1).filter(x=>x.c===cur.c && x.year!==cur.year);
+      if(!f.length) f=pairs.filter(x=>x.year!==cur.year);
+    }
+    if(f.length) pairs=f;
+  }
+  if(!pairs.length){ state.current=null; return; }
+  const reel=document.getElementById("reel");
+  reel.classList.add("spinning");
+  let n=0;
+  const iv=setInterval(()=>{
+    const r=pairs[Math.floor(Math.random()*pairs.length)];
+    reel.innerHTML=`<span class="club">${r.c}</span> · <span class="era">${r.year}年</span>`;
+    if(++n>8){
+      clearInterval(iv); reel.classList.remove("spinning");
+      const sel=pairs[Math.floor(Math.random()*pairs.length)];
+      state.current={c:sel.c, year:sel.year, players:activeAt(sel.c,sel.year)};
+      render();
+    }
+  },70);
+}
+
+function pick(pl){
+  if(!selectable(pl)) return;
+  const opts=[...new Set(openFor(pl).map(s=>s.pos))];   // 该球员能填的空位（去重）
+  if(opts.length===1){ place(pl,opts[0]); }
+  else { state.pending={pl,options:opts}; render(); }   // 多个可选位置→让玩家挑
+}
+function place(pl,slotPos){
+  const slot=state.slots.find(s=>!s.pl && s.pos===slotPos);
+  if(!slot) return;
+  slot.pl={...pl, year:state.current.year, slotPos};
+  state.picked.add(pl.n);
+  state.pending=null;
+  state.round++;
+  if(state.round>11){ render(); setTimeout(simulate,400); return; }
+  spin();
+  render();
+}
+
+/* ---------- 渲染 ---------- */
+function render(){
+  document.getElementById("round").textContent=Math.min(state.round,11);
+  document.getElementById("scLeft").textContent=state.skipClub;
+  document.getElementById("seLeft").textContent=state.skipYear;
+  document.getElementById("skipClub").disabled=state.skipClub<=0||state.round>11;
+  document.getElementById("skipEra").disabled=state.skipYear<=0||state.round>11;
+
+  // pitch（按阵型逐行渲染具体空位）
+  const pitch=document.getElementById("pitch");
+  let idx=0;
+  pitch.innerHTML=state.formation.lines.map(line=>{
+    let cells="";
+    for(const pos of line){
+      const s=state.slots[idx++]; const pl=s.pl;
+      const hl = state.pending && !pl && state.pending.options.includes(pos);
+      cells+=`<div class="slot ${pl?'filled':''} ${hl?'hl':''}">
+        <div class="dot">${pl?pl.n.slice(0,1):POSABBR[pos]}</div>
+        <div class="nm">${pl?pl.n:''}</div>
+        <div class="pos">${pl?POSABBR[pl.slotPos]:POSLABEL[pos]}</div>
+      </div>`;
+    }
+    return `<div class="row">${cells}</div>`;
+  }).join("");
+
+  // roster / 选位器
+  const ros=document.getElementById("roster");
+  const reel=document.getElementById("reel");
+  if(state.current && !reel.classList.contains("spinning"))
+    reel.innerHTML=`<span class="club">${state.current.c}</span> · <span class="era">${state.current.year}年</span>`;
+
+  if(state.round>11){ ros.innerHTML=""; }
+  else if(state.pending){
+    const pl=state.pending.pl;
+    ros.innerHTML=`<div class="chooser">把 <b>${pl.n}</b> 放进哪个空位？</div>`+
+      state.pending.options.map(pos=>`<button class="pbtn choose" data-pos="${pos}"><span class="pp ${TIER[pos]}">${POSLABEL[pos]}</span></button>`).join("")+
+      `<button class="pbtn cancel" data-cancel="1"><span class="pn">↩ 取消，换个球员</span></button>`;
+    ros.querySelectorAll(".pbtn").forEach(b=>{
+      b.onclick=()=>{ if(b.dataset.cancel){state.pending=null;render();} else place(pl,b.dataset.pos); };
+    });
+  }
+  else if(state.current){
+    ros.innerHTML=state.current.players.map(p=>{
+      const ok=selectable(p);
+      const reason = !ok ? (state.picked.has(p.n)?"已选":"无空位") : "";
+      const posTxt = p.pos.map(x=>POSLABEL[x]).join("/");
+      const stat = state.blind ? "❓ ❓ ❓" : `进${p.o} 防${p.d} 创${p.r}`;
+      return `<button class="pbtn" ${ok?'':'disabled'} data-n="${p.n}">
+        <span class="pp ${TIER[p.pos[0]]}">${POSLABEL[p.pos[0]]}</span>
+        <span class="pn">${p.n} <small>${posTxt}</small></span>
+        <span class="ps">${ok?stat:reason}</span>
+      </button>`;
+    }).join("");
+    ros.querySelectorAll(".pbtn").forEach(b=>{
+      b.onclick=()=>{ const p=state.current.players.find(x=>x.n===b.dataset.n); pick(p); };
+    });
+  } else ros.innerHTML="";
+
+  // 还需的空位
+  const cnt={};
+  state.slots.filter(s=>!s.pl).forEach(s=>{ cnt[s.pos]=(cnt[s.pos]||0)+1; });
+  const need=Object.entries(cnt).map(([pos,n])=>`${POSLABEL[pos]}${n>1?'×'+n:''}`).join(" ");
+  document.getElementById("prog").textContent = state.round>11 ? "阵容已满，开始模拟…" : `还需：${need}`;
+}
+
+/* ---------- 赛季模拟引擎（21世纪同档，无需年代校正） ---------- */
+function avg(arr,key){ return arr.reduce((s,p)=>s+p[key],0)/arr.length; }
+
+function simulate(){
+  const L={GK:[],DEF:[],MID:[],FWD:[]};
+  state.slots.forEach(s=>L[TIER[s.pos]].push(s.pl));   // 按所在空位归到三线
+  const gk=L.GK[0];
+  const defenseLine = 0.35*gk.d + 0.5*avg(L.DEF,'d') + 0.15*avg(L.MID,'d');
+  const midLine     = 0.65*avg(L.MID,'r') + 0.35*avg(L.MID,'o');
+  const attackLine  = 0.65*avg(L.FWD,'o') + 0.2*avg(L.MID,'o') + 0.15*avg(L.FWD,'r');
+
+  const w=state.formation.wt;
+  const overall = w.def*defenseLine + w.mid*midLine + w.att*attackLine;
+  const lines = [["防守",defenseLine],["中场",midLine],["进攻",attackLine]];
+  const weakest = lines.reduce((a,b)=>b[1]<a[1]?b:a);
+
+  const clamp=(x)=>Math.max(0,Math.min(1,x));
+  const base = clamp((overall-58)/33);
+  const winsRaw = 38*Math.pow(base,1.25);
+  const wkN = clamp((weakest[1]-52)/39);
+  const cap = 38*Math.pow(wkN,1.15);
+  let wins = Math.round(Math.min(winsRaw,cap));
+  wins=Math.max(0,Math.min(38,wins));
+  const loss=38-wins;
+
+  const roleScore=(p)=>({GK:p.d,DEF:p.d*0.7+p.r*0.3,MID:p.r*0.6+p.o*0.4,FWD:p.o*0.7+p.r*0.3}[TIER[p.slotPos]]);
+  const all=state.slots.map(s=>s.pl);
+  const best=all.reduce((a,b)=>roleScore(b)>roleScore(a)?b:a);
+  const lineMap={"防守":[...L.GK,...L.DEF],"中场":L.MID,"进攻":L.FWD};
+  const worst=lineMap[weakest[0]].reduce((a,b)=>roleScore(b)<roleScore(a)?b:a);
+
+  showResult(wins,loss,{defenseLine,midLine,attackLine,weakest,best,worst,overall});
+}
+
+const TIERS=[
+  [38,"🏆 完美赛季 · 史诗 S++","var(--gold)"],
+  [35,"传奇之师 S","var(--gold)"],
+  [30,"统治级豪门 A","var(--acc)"],
+  [24,"稳稳争冠 B","var(--acc)"],
+  [17,"欧战常客 C","var(--acc2)"],
+  [10,"中游球队 D","var(--warn)"],
+  [1, "保级挣扎 E","var(--bad)"],
+  [0, "一场不胜 · 惨案","var(--bad)"],
+];
+function tierOf(w){ return TIERS.find(t=>w>=t[0]); }
+
+function showResult(w,l,d){
+  document.getElementById("rec").innerHTML=`<span class="w">${w}</span> 胜 - <span class="l">${l}</span> 负`;
+  const t=tierOf(w);
+  const tEl=document.getElementById("tier"); tEl.textContent=t[1]; tEl.style.color=t[2];
+
+  const bar=(lab,v)=>{
+    const pct=Math.max(4,Math.min(100,(v-40)/55*100));
+    const col=v>=82?"var(--acc)":v>=68?"var(--acc2)":v>=58?"var(--warn)":"var(--bad)";
+    return `<div class="bar"><div class="lab">${lab}</div>
+      <div class="track"><div class="fill" style="width:${pct}%;background:${col}"></div></div>
+      <div style="width:34px;font-family:monospace">${Math.round(v)}</div></div>`;
+  };
+  document.getElementById("bars").innerHTML =
+    bar("防守",d.defenseLine)+bar("中场",d.midLine)+bar("进攻",d.attackLine);
+
+  document.getElementById("detail").innerHTML=
+    `阵容综合实力：<b>${Math.round(d.overall)}</b><br>`+
+    `最佳引援：<b>${d.best.n}</b>（${d.best.c}·${d.best.year}年·${POSLABEL[d.best.slotPos]}）<br>`+
+    `最大短板：<b>${d.weakest[0]}线</b>，最吃力的是 <b>${d.worst.n}</b><br>`+
+    (w===38?"⚡ 史诗！五条线全部拉满、毫无短板，写进历史。"
+      : `提示：${d.weakest[0]}线被非线性曲线封顶了，补强这条线最划算。`);
+
+  document.getElementById("mask").classList.add("on");
+}
+
+/* ---------- 阵型选择条 ---------- */
+function renderFbar(){
+  const bar=document.getElementById("fbar");
+  bar.innerHTML=Object.keys(FORMATIONS).map(f=>
+    `<button class="fbtn ${f===currentFormation?'on':''}" data-f="${f}">${f}<small>${FORMATIONS[f].desc}</small></button>`
+  ).join("");
+  bar.querySelectorAll(".fbtn").forEach(b=>{
+    b.onclick=()=>{ currentFormation=b.dataset.f; reset(); };
+  });
+}
+
+/* ---------- 事件 ---------- */
+document.getElementById("skipClub").onclick=()=>{ if(state.skipClub>0){state.skipClub--; spin({diffClub:true}); render();} };
+document.getElementById("skipEra").onclick =()=>{ if(state.skipYear>0){state.skipYear--; spin({diffYear:true}); render();} };
+document.getElementById("restart").onclick=reset;
+document.getElementById("again").onclick=reset;
+document.getElementById("blind").onchange=()=>{ state.blind=document.getElementById("blind").checked; render(); };
+
+reset();
+</script>
+</body>
+</html>
