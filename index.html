@@ -583,7 +583,8 @@ function reset(){
     blind:document.getElementById("blind").checked,
     formation:fm,
     mode:currentMode,
-    pkStage:0, pkA:null, pkB:null, pkRes:null   // 对战PK：0=组甲队 1=组乙队
+    pkStage:0, pkA:null, pkB:null, pkRes:null,   // 对战PK：0=组首队 1=本机组乙队
+    incomingCode:null, localA:null, myTeam:null, pkLabelA:'', pkLabelB:'', pkYou:null, pkRemote:false
   };
   document.getElementById("fname").textContent=currentFormation;
   renderModebar();
@@ -660,7 +661,7 @@ function pick(pl){
 function place(pl,slotPos){
   const slot=state.slots.find(s=>!s.pl && s.pos===slotPos);
   if(!slot) return;
-  slot.pl={...pl, year:state.current.year, slotPos};
+  slot.pl={...pl, year:state.current.year, slotPos, i:P.indexOf(pl)};
   state.picked.add(pl.n);
   state.pending=null;
   state.round++;
@@ -732,21 +733,27 @@ function render(){
   const cnt={};
   state.slots.filter(s=>!s.pl).forEach(s=>{ cnt[s.pos]=(cnt[s.pos]||0)+1; });
   const need=Object.entries(cnt).map(([pos,n])=>`${POSLABEL[pos]}${n>1?'×'+n:''}`).join(" ");
-  const tag = state.mode==='pk' ? (state.pkStage===0?'【甲队组建】 ':'【乙队组建】 ') : '';
+  let tag='';
+  if(state.mode==='pk'){
+    if(state.incomingCode) tag='⚔️ 好友对战·组建你的队 ';
+    else tag = state.pkStage===0?'【甲队/我方组建】 ':'【乙队组建】 ';
+  }
   document.getElementById("prog").textContent = state.round>11 ? (tag+"阵容已满…") : `${tag}还需：${need}`;
 }
 
 /* ---------- 赛季模拟引擎（21世纪同档，无需年代校正） ---------- */
 function avg(arr,key){ return arr.reduce((s,p)=>s+p[key],0)/arr.length; }
 function roleScore(p){ return ({GK:p.d,DEF:p.d*0.7+p.r*0.3,MID:p.r*0.6+p.o*0.4,FWD:p.o*0.7+p.r*0.3})[TIER[p.slotPos]]; }
-function computeLines(slots){
+function computeLines(slots, fmName){
+  fmName=fmName||currentFormation;
   const L={GK:[],DEF:[],MID:[],FWD:[]};
   slots.forEach(s=>L[TIER[s.pos]].push(s.pl));
   const def=0.35*L.GK[0].d+0.5*avg(L.DEF,'d')+0.15*avg(L.MID,'d');
   const mid=0.65*avg(L.MID,'r')+0.35*avg(L.MID,'o');
   const att=0.65*avg(L.FWD,'o')+0.2*avg(L.MID,'o')+0.15*avg(L.FWD,'r');
-  const w=state.formation.wt;
-  return {def,mid,att, overall:w.def*def+w.mid*mid+w.att*att, L, players:slots.map(s=>s.pl)};
+  const w=FORMATIONS[fmName].wt;
+  return {def,mid,att, overall:w.def*def+w.mid*mid+w.att*att, L,
+          players:slots.map(s=>s.pl), snap:slots.map(s=>({pos:s.pos,pl:s.pl})), fmName};
 }
 
 function simulate(){
@@ -772,73 +779,157 @@ function simulate(){
   showResult(wins,loss,{defenseLine,midLine,attackLine,weakest,best,worst,overall});
 }
 
-/* ---------- 对战 PK 模式 ---------- */
-function finishPkTeam(){
-  const team=computeLines(state.slots);
-  team.snap=state.slots.map(s=>({pos:s.pos,pl:s.pl}));   // 留底用于展示
-  if(state.pkStage===0){ state.pkA=team; showHandoff(); }
-  else { state.pkB=team; playClash(); }
+/* ---------- 对战 PK 模式（本机双人 + 远程对战码） ---------- */
+// 对战码编解码：球队=阵型+各位置球员序号+年份；同版本球员库才能互认
+const B36='0123456789abcdefghijklmnopqrstuvwxyz';
+function enc36(n,w){let s='';n=Math.max(0,Math.floor(n));for(let i=0;i<w;i++){s=B36[n%36]+s;n=Math.floor(n/36);}return s;}
+function dec36(s){let n=0;for(const c of s)n=n*36+B36.indexOf(c);return n;}
+function encodeTeam(slots,fmName){
+  let code='G'+Object.keys(FORMATIONS).indexOf(fmName)+enc36(P.length,3);
+  for(const s of slots) code+=enc36(s.pl.i,2)+enc36((s.pl.year||2000)-2000,1);
+  return code;
 }
-function showHandoff(){
-  document.getElementById("pkmodal").innerHTML=
-    `<div style="font-size:36px">🤝</div>
-     <div class="tier" style="color:var(--acc)">甲队组建完成！</div>
-     <div class="info">把设备交给对手，组建<b>乙队</b>。<br>双方同为 <b>${currentFormation}</b> 阵型。</div>
-     <button class="b" id="pkGo" style="width:100%;padding:12px">乙方开始组队 →</button>`;
-  document.getElementById("pkmask").classList.add("on");
-  document.getElementById("pkGo").onclick=()=>{
-    document.getElementById("pkmask").classList.remove("on");
-    state.pkStage=1;
-    state.slots=state.formation.lines.flat().map(pos=>({pos,pl:null}));
-    state.picked=new Set(); state.round=1; state.current=null; state.pending=null;
-    state.skipClub=1; state.skipYear=1;
-    spin(); render();
-  };
+function decodeTeam(code){
+  code=(code||'').trim();
+  if(code[0]!=='G') return null;
+  const fmName=Object.keys(FORMATIONS)[+code[1]];
+  if(!fmName) return null;
+  if(dec36(code.slice(2,5))!==P.length) return {err:'版本不一致：请双方用同一条游戏链接（同一版本）'};
+  const posList=FORMATIONS[fmName].lines.flat(), body=code.slice(5);
+  if(body.length!==posList.length*3) return null;
+  const slots=[];
+  for(let k=0;k<posList.length;k++){
+    const seg=body.slice(k*3,k*3+3), pi=dec36(seg.slice(0,2)), yr=dec36(seg[2])+2000, src=P[pi];
+    if(!src) return null;
+    slots.push({pos:posList[k], pl:{...src, year:yr, slotPos:posList[k], i:pi}});
+  }
+  return {slots,fmName};
 }
-function poisson(l){ let L=Math.exp(-l),k=0,p=1; do{k++;p*=Math.random();}while(p>L); return k-1; }
-function playClash(){
-  const A=state.pkA,B=state.pkB;
+// 种子随机：用双方对战码生成同一序列，保证两人各自算出的比分完全一致
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function strSeed(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+
+function poisson(l,rng){ let L=Math.exp(-l),k=0,p=1; do{k++;p*=rng();}while(p>L); return k-1; }
+function playMatch(A,B,rng){
+  rng=rng||Math.random;
   const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
   const apA=0.7*A.att+0.3*A.mid, dpB=0.7*B.def+0.3*B.mid;
   const apB=0.7*B.att+0.3*B.mid, dpA=0.7*A.def+0.3*A.mid;
   const posA=A.mid/(A.mid+B.mid);
   const xgA=clamp(1.3*Math.pow(apA/dpB,2.2)*(0.55+0.9*posA),0.15,5);
   const xgB=clamp(1.3*Math.pow(apB/dpA,2.2)*(0.55+0.9*(1-posA)),0.15,5);
-  let gA=poisson(xgA), gB=poisson(xgB), pen=null;
-  if(gA===gB) pen=Math.random()<0.5?'A':'B';   // 平局点球大战
-  state.pkRes={gA,gB,posA,pen};
+  let gA=poisson(xgA,rng), gB=poisson(xgB,rng), pen=null;
+  if(gA===gB) pen=rng()<0.5?'A':'B';
+  return {gA,gB,posA,pen};
+}
+
+function finishPkTeam(){
+  state.myTeam=computeLines(state.slots,currentFormation);
+  state.myTeam.code=encodeTeam(state.slots,currentFormation);
+  if(state.pkStage===1){ resolveLocal(); return; }            // 本机第二队
+  if(state.incomingCode){ if(resolveRemote(state.incomingCode)) showPkOptions(); return; }
+  showPkOptions();
+}
+function showPkOptions(){
+  const code=state.myTeam.code, link=location.origin+location.pathname+'?vs='+code;
+  document.getElementById("pkmodal").innerHTML=
+   `<div class="tier" style="color:var(--acc)">你的球队已就位 ⚽</div>
+    <button class="b" id="pkLocal" style="width:100%;padding:12px;margin-bottom:12px">🤝 本机双人对战（传给身边的人）</button>
+    <div class="info" style="text-align:left">
+      <div style="margin-bottom:6px">🔗 <b>远程对战</b>：把「对战码」或「链接」发给好友——</div>
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <input id="myCode" readonly value="${code}" style="flex:1;min-width:0;background:#0b1426;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:7px;font-family:monospace;font-size:12px">
+        <button class="b" id="copyCode" style="padding:7px 10px">复制码</button>
+      </div>
+      <button class="b ghost" id="copyLink" style="width:100%;padding:8px;margin-bottom:12px">复制对战链接</button>
+      <div style="margin-bottom:6px">收到好友的对战码后，粘贴这里应战：</div>
+      <textarea id="oppCode" placeholder="粘贴对手的对战码…" style="width:100%;height:50px;background:#0b1426;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:7px;font-family:monospace;font-size:12px"></textarea>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="b" id="pkFight" style="flex:1;padding:11px">⚔️ 开始对战</button>
+      <button class="b ghost" id="pkReset" style="flex:1;padding:11px">重新组队</button>
+    </div>`;
+  document.getElementById("pkmask").classList.add("on");
+  document.getElementById("pkLocal").onclick=startLocalB;
+  document.getElementById("copyCode").onclick=()=>pkCopy(code,"copyCode");
+  document.getElementById("copyLink").onclick=()=>pkCopy(link,"copyLink");
+  document.getElementById("pkReset").onclick=reset;
+  document.getElementById("pkFight").onclick=()=>{
+    const oc=document.getElementById("oppCode").value;
+    if(resolveRemote(oc)){ const t=document.getElementById("oppCode"); if(t) t.style.borderColor='var(--bad)'; }
+  };
+}
+function startLocalB(){
+  state.localA=state.myTeam;
+  document.getElementById("pkmask").classList.remove("on");
+  state.pkStage=1;
+  state.slots=state.formation.lines.flat().map(pos=>({pos,pl:null}));
+  state.picked=new Set(); state.round=1; state.current=null; state.pending=null;
+  state.skipClub=1; state.skipYear=1;
+  spin(); render();
+}
+function resolveLocal(){ runClash(state.localA, state.myTeam, '甲队','乙队', null, Math.random, false); }
+function resolveRemote(oppCode){          // 返回 true 表示失败
+  const dec=decodeTeam(oppCode);
+  if(!dec){ pkToast('对战码无效，请检查是否完整复制'); return true; }
+  if(dec.err){ pkToast(dec.err); return true; }
+  const opp=computeLines(dec.slots,dec.fmName); opp.code=(oppCode||'').trim();
+  const my=state.myTeam;
+  if(my.code===opp.code){ pkToast('这是你自己的对战码，请粘贴对手的'); return true; }
+  const [c1]=[my.code,opp.code].sort();                 // 规范排序→双方算出同一结果
+  const youA=c1===my.code, T1=youA?my:opp, T2=youA?opp:my;
+  runClash(T1,T2, youA?'你':'对手', youA?'对手':'你', youA?'A':'B', mulberry32(strSeed(c1+(youA?opp.code:my.code))), true);
+  return false;
+}
+function runClash(A,B,la,lb,you,rng,remote){
+  state.pkA=A; state.pkB=B; state.pkLabelA=la; state.pkLabelB=lb; state.pkYou=you; state.pkRemote=remote;
+  state.pkRes=playMatch(A,B,rng);
   renderClash();
   document.getElementById("pkmask").classList.add("on");
 }
 function renderClash(){
-  const A=state.pkA,B=state.pkB,r=state.pkRes;
+  const A=state.pkA,B=state.pkB,r=state.pkRes,la=state.pkLabelA,lb=state.pkLabelB;
   const win = r.gA>r.gB?'A':r.gB>r.gA?'B':r.pen;
-  const verdict = win==='A'?'🏆 甲队获胜！':'🏆 乙队获胜！';
-  const penTxt = r.pen?`（90 分钟 ${r.gA}-${r.gB}，点球大战 <b>${r.pen==='A'?'甲队':'乙队'}</b>胜出）`:'';
+  const youWin = state.pkYou && state.pkYou===win;
+  const verdict = state.pkYou ? (youWin?'🏆 你赢了！':'😣 你输了') : `🏆 ${win==='A'?la:lb}获胜！`;
+  const vColor = state.pkYou ? (youWin?'var(--acc)':'var(--bad)') : 'var(--gold)';
+  const penTxt = r.pen?`（90 分钟 ${r.gA}-${r.gB}，点球大战 <b>${win==='A'?la:lb}</b> 胜出）`:'';
   const cmp=(lab,a,b)=>{ const t=a+b, aw=Math.round(a/t*100);
     return `<div class="cmp"><div class="lab">${lab}</div>
       <div class="twobar"><div class="af" style="width:${aw}%"></div><div class="bf" style="width:${100-aw}%"></div></div>
       <div class="vals"><span>${Math.round(a)}</span><span>${Math.round(b)}</span></div></div>`; };
-  const all=[...A.snap,...B.snap].map(s=>s.pl);
-  const mvp=all.reduce((x,y)=>roleScore(y)>roleScore(x)?y:x);
+  const mvp=[...A.snap,...B.snap].map(s=>s.pl).reduce((x,y)=>roleScore(y)>roleScore(x)?y:x);
   const top=(team)=>team.snap.map(s=>s.pl).sort((x,y)=>roleScore(y)-roleScore(x)).slice(0,4).map(p=>p.n).join("、");
+  const btns = state.pkRemote
+    ? `<button class="b" id="pkCopyMine" style="flex:1;padding:11px">复制我的码发回好友</button><button class="b ghost" id="pkReset" style="flex:1;padding:11px">重新组队</button>`
+    : `<button class="b" id="pkRe" style="flex:1;padding:11px">再赛一场 ⚽</button><button class="b ghost" id="pkReset" style="flex:1;padding:11px">重新组队</button>`;
   document.getElementById("pkmodal").innerHTML=
     `<div style="color:var(--dim);font-size:13px;">对战结果</div>
-     <div class="pktag"><span class="a">甲队</span><span class="b">乙队</span></div>
+     <div class="pktag"><span class="a">${la}</span><span class="b">${lb}</span></div>
      <div class="pkscore"><span class="a">${r.gA}</span> - <span class="b">${r.gB}</span></div>
-     <div class="tier" style="color:${win==='A'?'var(--acc2)':'var(--bad)'}">${verdict}</div>
+     <div class="tier" style="color:${vColor}">${verdict}</div>
      ${penTxt?`<div class="info" style="text-align:center">${penTxt}</div>`:''}
      <div class="cmp"><div class="lab">控球率 ${Math.round(r.posA*100)}% : ${100-Math.round(r.posA*100)}%</div>
        <div class="twobar"><div class="af" style="width:${Math.round(r.posA*100)}%"></div><div class="bf" style="width:${100-Math.round(r.posA*100)}%"></div></div></div>
      ${cmp("防守",A.def,B.def)}${cmp("中场",A.mid,B.mid)}${cmp("进攻",A.att,B.att)}
      <div class="info" style="text-align:center">全场最佳：<b>${mvp.n}</b>（${POSLABEL[mvp.slotPos]}）</div>
-     <div class="pklist"><div><b>甲队</b><br>${top(A)}…</div><div style="text-align:right"><b>乙队</b><br>${top(B)}…</div></div>
-     <div style="display:flex;gap:8px">
-       <button class="b" id="pkRe" style="flex:1;padding:11px">再赛一场 ⚽</button>
-       <button class="b ghost" id="pkReset" style="flex:1;padding:11px">重新组队 🔁</button>
-     </div>`;
-  document.getElementById("pkRe").onclick=playClash;        // 同阵容重打，比分会变
+     <div class="pklist"><div><b>${la}</b><br>${top(A)}…</div><div style="text-align:right"><b>${lb}</b><br>${top(B)}…</div></div>
+     ${state.pkRemote?'<div class="info" style="text-align:center;font-size:11px">把你的对战码发回好友，他粘贴后会看到<b>同一比分</b></div>':''}
+     <div style="display:flex;gap:8px">${btns}</div>`;
+  if(state.pkRemote) document.getElementById("pkCopyMine").onclick=()=>pkCopy(state.myTeam.code,"pkCopyMine");
+  else document.getElementById("pkRe").onclick=()=>runClash(A,B,la,lb,null,Math.random,false);
   document.getElementById("pkReset").onclick=reset;
+}
+// 复制 + 轻提示
+function pkCopy(text,btnId){
+  const ok=()=>{ const b=document.getElementById(btnId); if(b){const t=b.textContent;b.textContent='✓ 已复制';setTimeout(()=>b.textContent=t,1200);} pkToast('已复制，去微信/QQ发给好友吧'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok,fb); else fb();
+  function fb(){ const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok();}catch(e){pkToast('复制失败，请手动长按选择');}document.body.removeChild(ta); }
+}
+function pkToast(msg){
+  let t=document.getElementById('pktoast');
+  if(!t){t=document.createElement('div');t.id='pktoast';t.style.cssText='position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#1b2742;border:1px solid #2a3a5e;color:#e8eefc;padding:10px 16px;border-radius:10px;z-index:99;font-size:13px;max-width:80%;text-align:center;transition:opacity .3s';document.body.appendChild(t);}
+  t.textContent=msg;t.style.opacity='1';clearTimeout(t._tm);t._tm=setTimeout(()=>t.style.opacity='0',2200);
 }
 
 const TIERS=[
@@ -896,7 +987,11 @@ document.getElementById("restart").onclick=reset;
 document.getElementById("again").onclick=reset;
 document.getElementById("blind").onchange=()=>{ state.blind=document.getElementById("blind").checked; render(); };
 
+// 远程对战：从 ?vs=对战码 链接进入，自动切到 PK 并以应战模式组队
+const _vs=new URLSearchParams(location.search).get('vs');
+if(_vs) currentMode='pk';
 reset();
+if(_vs){ state.incomingCode=_vs.trim(); render(); pkToast('好友向你发起对战！组建你的队伍应战'); }
 </script>
 </body>
 </html>
