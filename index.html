@@ -124,6 +124,22 @@
   .bar .track{flex:1; height:10px; background:#0b1426; border-radius:6px; overflow:hidden;}
   .bar .fill{height:100%; border-radius:6px;}
   .footer{text-align:center; color:var(--dim); font-size:11px; margin-top:18px;}
+  /* 模式切换 + 对战PK */
+  .modebar{display:flex; gap:8px; justify-content:center; margin-bottom:10px;}
+  .mbtn{background:transparent; border:1px solid var(--line); color:var(--dim); border-radius:20px; padding:7px 20px; font-size:14px; font-weight:700; cursor:pointer;}
+  .mbtn.on{background:var(--acc); color:#04140d; border-color:var(--acc);}
+  .pkscore{font-size:46px; font-weight:800; margin:4px 0;}
+  .pkscore .a{color:var(--acc2);} .pkscore .b{color:var(--bad);}
+  .pktag{display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin:2px 4px;}
+  .pktag .a{color:var(--acc2);} .pktag .b{color:var(--bad);}
+  .cmp{margin:7px 0;}
+  .cmp .lab{font-size:11px; color:var(--dim); text-align:center; margin-bottom:2px;}
+  .cmp .twobar{display:flex; height:12px; border-radius:6px; overflow:hidden; background:#0b1426;}
+  .cmp .twobar .af{background:var(--acc2);} .cmp .twobar .bf{background:var(--bad);}
+  .cmp .vals{display:flex; justify-content:space-between; font-size:11px; font-family:monospace; color:var(--dim);}
+  .pklist{display:flex; gap:10px; font-size:10.5px; color:var(--dim); text-align:left; margin:10px 0 4px;}
+  .pklist>div{flex:1; line-height:1.6;}
+  .pklist b{color:var(--txt); font-weight:600;}
 </style>
 </head>
 <body>
@@ -133,6 +149,7 @@
     <div class="sub">摇【21 世纪某年 + 球队】→ 选当年在队的球员，放进他真踢过的位置（12 个细分位置，每位只填一次）· 凑齐 11 人模拟 38 轮能否不败</div>
   </header>
 
+  <div class="modebar" id="modebar"></div>
   <div class="fbar" id="fbar"></div>
   <div class="opts">
     <label><input type="checkbox" id="blind"> 盲选模式（隐藏数据，纯靠记忆）</label>
@@ -171,6 +188,10 @@
     <div class="info" id="detail"></div>
     <button class="b" id="again" style="width:100%;padding:12px;">再来一遍 🔁</button>
   </div>
+</div>
+
+<div class="mask" id="pkmask">
+  <div class="modal" id="pkmodal"></div>
 </div>
 
 <script>
@@ -546,6 +567,7 @@ const FORMATIONS = {
   "4-2-3-1":{lines:[["ST"],["LM","AM","RM"],["DM","DM"],["LB","CB","CB","RB"],["GK"]], wt:{def:.36,mid:.36,att:.28}, desc:"稳守反击"},
 };
 let currentFormation = "4-4-2";
+let currentMode = "season";   // season | pk
 
 /* ---------- 游戏状态 ---------- */
 let state;
@@ -559,13 +581,24 @@ function reset(){
     current:null,                 // {c, year, players}
     pending:null,                 // 待选空位的球员 {pl, options}
     blind:document.getElementById("blind").checked,
-    formation:fm
+    formation:fm,
+    mode:currentMode,
+    pkStage:0, pkA:null, pkB:null, pkRes:null   // 对战PK：0=组甲队 1=组乙队
   };
   document.getElementById("fname").textContent=currentFormation;
+  renderModebar();
   renderFbar();
   document.getElementById("mask").classList.remove("on");
+  document.getElementById("pkmask").classList.remove("on");
   spin();
   render();
+}
+
+function renderModebar(){
+  const modes=[["season","赛季挑战"],["pk","对战 PK"]];
+  const bar=document.getElementById("modebar");
+  bar.innerHTML=modes.map(([m,l])=>`<button class="mbtn ${m===currentMode?'on':''}" data-m="${m}">${l}</button>`).join("");
+  bar.querySelectorAll(".mbtn").forEach(b=>{ b.onclick=()=>{ currentMode=b.dataset.m; reset(); }; });
 }
 
 function fits(pl,slotPos){ return pl.pos.some(p=>EQUIV[p].includes(slotPos)); }
@@ -631,10 +664,11 @@ function place(pl,slotPos){
   state.picked.add(pl.n);
   state.pending=null;
   state.round++;
-  if(state.round>11){ render(); setTimeout(simulate,400); return; }
+  if(state.round>11){ render(); setTimeout(finishDraft,400); return; }
   spin();
   render();
 }
+function finishDraft(){ if(state.mode==='pk') finishPkTeam(); else simulate(); }
 
 /* ---------- 渲染 ---------- */
 function render(){
@@ -698,22 +732,26 @@ function render(){
   const cnt={};
   state.slots.filter(s=>!s.pl).forEach(s=>{ cnt[s.pos]=(cnt[s.pos]||0)+1; });
   const need=Object.entries(cnt).map(([pos,n])=>`${POSLABEL[pos]}${n>1?'×'+n:''}`).join(" ");
-  document.getElementById("prog").textContent = state.round>11 ? "阵容已满，开始模拟…" : `还需：${need}`;
+  const tag = state.mode==='pk' ? (state.pkStage===0?'【甲队组建】 ':'【乙队组建】 ') : '';
+  document.getElementById("prog").textContent = state.round>11 ? (tag+"阵容已满…") : `${tag}还需：${need}`;
 }
 
 /* ---------- 赛季模拟引擎（21世纪同档，无需年代校正） ---------- */
 function avg(arr,key){ return arr.reduce((s,p)=>s+p[key],0)/arr.length; }
+function roleScore(p){ return ({GK:p.d,DEF:p.d*0.7+p.r*0.3,MID:p.r*0.6+p.o*0.4,FWD:p.o*0.7+p.r*0.3})[TIER[p.slotPos]]; }
+function computeLines(slots){
+  const L={GK:[],DEF:[],MID:[],FWD:[]};
+  slots.forEach(s=>L[TIER[s.pos]].push(s.pl));
+  const def=0.35*L.GK[0].d+0.5*avg(L.DEF,'d')+0.15*avg(L.MID,'d');
+  const mid=0.65*avg(L.MID,'r')+0.35*avg(L.MID,'o');
+  const att=0.65*avg(L.FWD,'o')+0.2*avg(L.MID,'o')+0.15*avg(L.FWD,'r');
+  const w=state.formation.wt;
+  return {def,mid,att, overall:w.def*def+w.mid*mid+w.att*att, L, players:slots.map(s=>s.pl)};
+}
 
 function simulate(){
-  const L={GK:[],DEF:[],MID:[],FWD:[]};
-  state.slots.forEach(s=>L[TIER[s.pos]].push(s.pl));   // 按所在空位归到三线
-  const gk=L.GK[0];
-  const defenseLine = 0.35*gk.d + 0.5*avg(L.DEF,'d') + 0.15*avg(L.MID,'d');
-  const midLine     = 0.65*avg(L.MID,'r') + 0.35*avg(L.MID,'o');
-  const attackLine  = 0.65*avg(L.FWD,'o') + 0.2*avg(L.MID,'o') + 0.15*avg(L.FWD,'r');
-
-  const w=state.formation.wt;
-  const overall = w.def*defenseLine + w.mid*midLine + w.att*attackLine;
+  const c=computeLines(state.slots);
+  const defenseLine=c.def, midLine=c.mid, attackLine=c.att, overall=c.overall, L=c.L;
   const lines = [["防守",defenseLine],["中场",midLine],["进攻",attackLine]];
   const weakest = lines.reduce((a,b)=>b[1]<a[1]?b:a);
 
@@ -726,13 +764,81 @@ function simulate(){
   wins=Math.max(0,Math.min(38,wins));
   const loss=38-wins;
 
-  const roleScore=(p)=>({GK:p.d,DEF:p.d*0.7+p.r*0.3,MID:p.r*0.6+p.o*0.4,FWD:p.o*0.7+p.r*0.3}[TIER[p.slotPos]]);
   const all=state.slots.map(s=>s.pl);
   const best=all.reduce((a,b)=>roleScore(b)>roleScore(a)?b:a);
   const lineMap={"防守":[...L.GK,...L.DEF],"中场":L.MID,"进攻":L.FWD};
   const worst=lineMap[weakest[0]].reduce((a,b)=>roleScore(b)<roleScore(a)?b:a);
 
   showResult(wins,loss,{defenseLine,midLine,attackLine,weakest,best,worst,overall});
+}
+
+/* ---------- 对战 PK 模式 ---------- */
+function finishPkTeam(){
+  const team=computeLines(state.slots);
+  team.snap=state.slots.map(s=>({pos:s.pos,pl:s.pl}));   // 留底用于展示
+  if(state.pkStage===0){ state.pkA=team; showHandoff(); }
+  else { state.pkB=team; playClash(); }
+}
+function showHandoff(){
+  document.getElementById("pkmodal").innerHTML=
+    `<div style="font-size:36px">🤝</div>
+     <div class="tier" style="color:var(--acc)">甲队组建完成！</div>
+     <div class="info">把设备交给对手，组建<b>乙队</b>。<br>双方同为 <b>${currentFormation}</b> 阵型。</div>
+     <button class="b" id="pkGo" style="width:100%;padding:12px">乙方开始组队 →</button>`;
+  document.getElementById("pkmask").classList.add("on");
+  document.getElementById("pkGo").onclick=()=>{
+    document.getElementById("pkmask").classList.remove("on");
+    state.pkStage=1;
+    state.slots=state.formation.lines.flat().map(pos=>({pos,pl:null}));
+    state.picked=new Set(); state.round=1; state.current=null; state.pending=null;
+    state.skipClub=1; state.skipYear=1;
+    spin(); render();
+  };
+}
+function poisson(l){ let L=Math.exp(-l),k=0,p=1; do{k++;p*=Math.random();}while(p>L); return k-1; }
+function playClash(){
+  const A=state.pkA,B=state.pkB;
+  const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+  const apA=0.7*A.att+0.3*A.mid, dpB=0.7*B.def+0.3*B.mid;
+  const apB=0.7*B.att+0.3*B.mid, dpA=0.7*A.def+0.3*A.mid;
+  const posA=A.mid/(A.mid+B.mid);
+  const xgA=clamp(1.3*Math.pow(apA/dpB,2.2)*(0.55+0.9*posA),0.15,5);
+  const xgB=clamp(1.3*Math.pow(apB/dpA,2.2)*(0.55+0.9*(1-posA)),0.15,5);
+  let gA=poisson(xgA), gB=poisson(xgB), pen=null;
+  if(gA===gB) pen=Math.random()<0.5?'A':'B';   // 平局点球大战
+  state.pkRes={gA,gB,posA,pen};
+  renderClash();
+  document.getElementById("pkmask").classList.add("on");
+}
+function renderClash(){
+  const A=state.pkA,B=state.pkB,r=state.pkRes;
+  const win = r.gA>r.gB?'A':r.gB>r.gA?'B':r.pen;
+  const verdict = win==='A'?'🏆 甲队获胜！':'🏆 乙队获胜！';
+  const penTxt = r.pen?`（90 分钟 ${r.gA}-${r.gB}，点球大战 <b>${r.pen==='A'?'甲队':'乙队'}</b>胜出）`:'';
+  const cmp=(lab,a,b)=>{ const t=a+b, aw=Math.round(a/t*100);
+    return `<div class="cmp"><div class="lab">${lab}</div>
+      <div class="twobar"><div class="af" style="width:${aw}%"></div><div class="bf" style="width:${100-aw}%"></div></div>
+      <div class="vals"><span>${Math.round(a)}</span><span>${Math.round(b)}</span></div></div>`; };
+  const all=[...A.snap,...B.snap].map(s=>s.pl);
+  const mvp=all.reduce((x,y)=>roleScore(y)>roleScore(x)?y:x);
+  const top=(team)=>team.snap.map(s=>s.pl).sort((x,y)=>roleScore(y)-roleScore(x)).slice(0,4).map(p=>p.n).join("、");
+  document.getElementById("pkmodal").innerHTML=
+    `<div style="color:var(--dim);font-size:13px;">对战结果</div>
+     <div class="pktag"><span class="a">甲队</span><span class="b">乙队</span></div>
+     <div class="pkscore"><span class="a">${r.gA}</span> - <span class="b">${r.gB}</span></div>
+     <div class="tier" style="color:${win==='A'?'var(--acc2)':'var(--bad)'}">${verdict}</div>
+     ${penTxt?`<div class="info" style="text-align:center">${penTxt}</div>`:''}
+     <div class="cmp"><div class="lab">控球率 ${Math.round(r.posA*100)}% : ${100-Math.round(r.posA*100)}%</div>
+       <div class="twobar"><div class="af" style="width:${Math.round(r.posA*100)}%"></div><div class="bf" style="width:${100-Math.round(r.posA*100)}%"></div></div></div>
+     ${cmp("防守",A.def,B.def)}${cmp("中场",A.mid,B.mid)}${cmp("进攻",A.att,B.att)}
+     <div class="info" style="text-align:center">全场最佳：<b>${mvp.n}</b>（${POSLABEL[mvp.slotPos]}）</div>
+     <div class="pklist"><div><b>甲队</b><br>${top(A)}…</div><div style="text-align:right"><b>乙队</b><br>${top(B)}…</div></div>
+     <div style="display:flex;gap:8px">
+       <button class="b" id="pkRe" style="flex:1;padding:11px">再赛一场 ⚽</button>
+       <button class="b ghost" id="pkReset" style="flex:1;padding:11px">重新组队 🔁</button>
+     </div>`;
+  document.getElementById("pkRe").onclick=playClash;        // 同阵容重打，比分会变
+  document.getElementById("pkReset").onclick=reset;
 }
 
 const TIERS=[
